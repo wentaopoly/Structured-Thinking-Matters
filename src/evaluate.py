@@ -35,14 +35,18 @@ def extract_answer(text: str) -> int:
     if not text or not isinstance(text, str):
         return 0
 
-    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+    # Strip matched <think>...</think> blocks
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    # Handle orphan </think> (thinking content leaked without opening tag)
+    cleaned = re.sub(r"^.*?</think>", "", cleaned, flags=re.DOTALL)
+    cleaned = cleaned.strip()
     if not cleaned:
         return 0
 
-    # Priority 1: explicit "Answer: Yes/No"
-    match = re.search(r"Answer:\s*(Yes|No)\b", cleaned, re.IGNORECASE)
-    if match:
-        return 1 if match.group(1).lower() == "yes" else 0
+    # Priority 1: explicit "Answer: Yes/No" — use LAST occurrence
+    matches = list(re.finditer(r"Answer:\s*(Yes|No)\b", cleaned, re.IGNORECASE))
+    if matches:
+        return 1 if matches[-1].group(1).lower() == "yes" else 0
 
     # Priority 2: last line
     last_line = cleaned.split("\n")[-1].strip().lower()
@@ -77,6 +81,7 @@ def compute_metrics(labels: list[int], predictions: list[int]) -> dict:
         "confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
         "classification_report": classification_report(
             y_true, y_pred,
+            labels=[0, 1],
             target_names=["No (0)", "Yes (1)"],
             output_dict=True,
             zero_division=0,

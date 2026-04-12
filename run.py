@@ -31,18 +31,31 @@ def main():
     # Model
     parser.add_argument("--model", default="Qwen/Qwen3.5-27B", help="HuggingFace model ID")
     parser.add_argument("--tp", type=int, default=2, help="Tensor parallel size (2 for dual A6000)")
-    parser.add_argument("--max-model-len", type=int, default=16384)
+    parser.add_argument("--max-model-len", type=int, default=32768)
     parser.add_argument("--gpu-util", type=float, default=0.88, help="GPU memory utilization")
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--no-thinking", action="store_true", help="Disable thinking mode")
+    parser.add_argument("--tokenizer-mode", default="auto", choices=["auto", "mistral"],
+                        help="Tokenizer backend: 'auto' (HF, Qwen/Gemma) or 'mistral' (Magistral)")
 
     # Experiment
-    parser.add_argument("--method", choices=["structured", "baseline"], default="structured")
+    parser.add_argument(
+        "--method",
+        choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced"],
+        default="structured_enhanced",
+    )
     parser.add_argument("--no-constrained", action="store_true", help="Disable regex-constrained KG decoding")
     parser.add_argument("--name", default="", help="Experiment name (auto-generated if empty)")
     parser.add_argument("--dataset", default="causal-nlp/corr2cause", help="HuggingFace dataset name")
     parser.add_argument("--split", default="test", choices=["test", "validation"])
     parser.add_argument("--output-dir", default="./experiments/")
+    parser.add_argument("--max-samples", type=int, default=0, help="Max samples to process (0=all)")
+    parser.add_argument("--label-filter", type=int, default=-1, choices=[-1, 0, 1],
+                        help="Filter by label: -1=all, 0=No only, 1=Yes only")
+    parser.add_argument("--max-tokens-kg", type=int, default=16384,
+                        help="Max tokens for KG/analysis generation (first turn)")
+    parser.add_argument("--max-tokens-answer", type=int, default=16384,
+                        help="Max tokens for final answer (second turn)")
 
     # Evaluate only
     parser.add_argument(
@@ -69,6 +82,7 @@ def main():
         max_model_len=args.max_model_len,
         temperature=args.temperature,
         enable_thinking=not args.no_thinking,
+        tokenizer_mode=args.tokenizer_mode,
     )
     config = ExperimentConfig(
         model=model_cfg,
@@ -78,6 +92,10 @@ def main():
         split=args.split,
         output_dir=args.output_dir,
         name=args.name,
+        max_samples=args.max_samples,
+        label_filter=args.label_filter,
+        max_tokens_kg=args.max_tokens_kg,
+        max_tokens_answer=args.max_tokens_answer,
     )
 
     pipeline = Pipeline(config)
