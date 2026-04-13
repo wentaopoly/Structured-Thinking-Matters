@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--no-constrained", action="store_true", help="Disable regex-constrained KG decoding")
     parser.add_argument("--name", default="", help="Experiment name (auto-generated if empty)")
     parser.add_argument("--dataset", default="causal-nlp/corr2cause", help="HuggingFace dataset name")
+    parser.add_argument("--dataset-path", default="", help="Local CSV path (overrides --dataset)")
     parser.add_argument("--split", default="test", choices=["test", "validation"])
     parser.add_argument("--output-dir", default="./experiments/")
     parser.add_argument("--max-samples", type=int, default=0, help="Max samples to process (0=all)")
@@ -87,6 +88,7 @@ def main():
     config = ExperimentConfig(
         model=model_cfg,
         dataset_name=args.dataset,
+        dataset_path=args.dataset_path,
         method=args.method,
         constrained_decoding=not args.no_constrained,
         split=args.split,

@@ -129,21 +129,59 @@ class Pipeline:
             kwargs["chat_template_kwargs"] = {"enable_thinking": True}
         return kwargs
 
-    def _batched_chat(
+    def _batched_chat_with_checkpoint(
         self,
         messages_list: list[list[dict]],
+        indices: list[int],
         params: SamplingParams,
+        output_dir: Path,
+        suffix: str = ".txt",
         tools: Optional[list] = None,
-    ) -> list:
-        """Batched multi-turn chat. Returns flat list of RequestOutput."""
+    ) -> dict[int, str]:
+        """Batched chat with per-batch checkpoint.
+
+        Generates only for samples whose output file doesn't exist yet.
+        Writes each sample's raw text to ``output_dir/sample_{idx}{suffix}``
+        immediately after its batch completes.
+
+        Returns {sample_index: raw_text} for ALL indices (cached + new).
+        """
+        output_dir.mkdir(parents=True, exist_ok=True)
         chat_kwargs = self._chat_kwargs(tools)
-        results = []
-        for start in range(0, len(messages_list), self.BATCH_SIZE):
-            batch = messages_list[start : start + self.BATCH_SIZE]
+
+        # ── detect already-completed samples ──
+        cached: dict[int, str] = {}
+        todo_idx: list[int] = []
+        todo_msgs: list[list[dict]] = []
+        for idx, msgs in zip(indices, messages_list):
+            fpath = output_dir / f"sample_{idx}{suffix}"
+            if fpath.exists():
+                cached[idx] = fpath.read_text()
+            else:
+                todo_idx.append(idx)
+                todo_msgs.append(msgs)
+
+        if cached:
+            logger.info("Checkpoint: %d/%d already complete, %d remaining",
+                        len(cached), len(indices), len(todo_idx))
+        if not todo_idx:
+            logger.info("All samples cached — skipping generation")
+            return cached
+
+        # ── generate in batches, write per-batch ──
+        for start in range(0, len(todo_msgs), self.BATCH_SIZE):
+            batch_msgs = todo_msgs[start : start + self.BATCH_SIZE]
+            batch_idx = todo_idx[start : start + self.BATCH_SIZE]
             logger.info("Generating batch %d–%d / %d",
-                        start + 1, start + len(batch), len(messages_list))
-            results.extend(self.llm.chat(batch, sampling_params=params, **chat_kwargs))
-        return results
+                        batch_idx[0] + 1, batch_idx[-1] + 1, len(indices))
+            outputs = self.llm.chat(batch_msgs, sampling_params=params, **chat_kwargs)
+            for idx, out in zip(batch_idx, outputs):
+                raw = out.outputs[0].text
+                cached[idx] = raw
+                with open(output_dir / f"sample_{idx}{suffix}", "w") as f:
+                    f.write(raw)
+
+        return cached
 
     def _make_params(self, max_tokens: int, use_kg_regex: bool = False) -> SamplingParams:
         kwargs = dict(
@@ -157,6 +195,19 @@ class Pipeline:
         return SamplingParams(**kwargs)
 
     def load_data(self) -> pd.DataFrame:
+        if self.config.dataset_path:
+            # Load from local CSV (e.g. refactorization OOD test)
+            import re as _re
+            df = pd.read_csv(self.config.dataset_path)
+            df = df.rename(columns={"input": "question"})
+            # Parse num_variables from input text if column missing
+            if "num_variables" not in df.columns:
+                def _parse_nvars(text):
+                    m = _re.search(r"(\d+) variables?", text)
+                    return int(m.group(1)) if m else 0
+                df["num_variables"] = df["question"].apply(_parse_nvars)
+            logger.info("Loaded %d samples from %s", len(df), self.config.dataset_path)
+            return df[["question", "label", "num_variables"]]
         ds = load_dataset(self.config.dataset_name)
         split = self.config.split
         return pd.DataFrame({
@@ -232,39 +283,56 @@ class Pipeline:
         # structured representation without any prose manipulation.
         user_suffix = ""
 
-        # --- Turn 1: generate causal analysis / KG ---
+        # --- Turn 1: generate causal analysis / KG (with checkpoint) ---
         logger.info("Generating %s (%d samples, constrained=%s)…",
                      "causal analysis" if is_v2 else "knowledge graphs",
                      len(questions), self._kg_regex is not None)
 
-        initial_messages = [
-            [
+        kg_dir = self.out / "kg_generation"
+        kg_dir.mkdir(parents=True, exist_ok=True)
+
+        # Detect already-completed Turn 1 samples
+        initial_messages: list[list[dict]] = []
+        todo_kg_idx: list[int] = []
+        for i, (premise, hypothesis) in enumerate(parsed):
+            if (kg_dir / f"sample_{i}.json").exists():
+                continue
+            todo_kg_idx.append(i)
+            initial_messages.append([
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": make_user_prompt(premise, hypothesis) + user_suffix},
-            ]
-            for premise, hypothesis in parsed
-        ]
+            ])
 
-        kg_params = self._make_params(self.config.max_tokens_kg, use_kg_regex=True)
-        kg_outputs = self._batched_chat(initial_messages, kg_params, tools=tools)
+        if len(todo_kg_idx) < len(questions):
+            logger.info("Turn 1 checkpoint: %d/%d already complete, %d remaining",
+                        len(questions) - len(todo_kg_idx), len(questions), len(todo_kg_idx))
 
-        # Parse results
+        if todo_kg_idx:
+            kg_params = self._make_params(self.config.max_tokens_kg, use_kg_regex=True)
+            chat_kwargs = self._chat_kwargs(tools)
+            for start in range(0, len(initial_messages), self.BATCH_SIZE):
+                batch_msgs = initial_messages[start : start + self.BATCH_SIZE]
+                batch_idx = todo_kg_idx[start : start + self.BATCH_SIZE]
+                logger.info("Generating batch %d–%d / %d",
+                            batch_idx[0] + 1, batch_idx[-1] + 1, len(questions))
+                outputs = self.llm.chat(batch_msgs, sampling_params=kg_params, **chat_kwargs)
+                for idx, out in zip(batch_idx, outputs):
+                    raw = out.outputs[0].text
+                    if is_v2:
+                        result = parse_analysis_from_output(raw)
+                        valid = result is not None and validate_analysis(result)
+                    else:
+                        result = parse_kg_from_output(raw)
+                        valid = result is not None and validate_kg(result)
+                    with open(kg_dir / f"sample_{idx}.json", "w") as f:
+                        json.dump({"raw": raw, "parsed": result, "valid": valid},
+                                  f, indent=2, ensure_ascii=False)
+
+        # Load all KG results from disk (cached + newly generated)
         kgs: list[Optional[dict]] = []
-        kg_dir = self.out / "kg_generation"
-        kg_dir.mkdir(exist_ok=True)
-
-        for i, out in enumerate(kg_outputs):
-            raw = out.outputs[0].text
-            if is_v2:
-                result = parse_analysis_from_output(raw)
-                valid = result is not None and validate_analysis(result)
-            else:
-                result = parse_kg_from_output(raw)
-                valid = result is not None and validate_kg(result)
-            kgs.append(result if valid else None)
-            with open(kg_dir / f"sample_{i}.json", "w") as f:
-                json.dump({"raw": raw, "parsed": result, "valid": valid},
-                          f, indent=2, ensure_ascii=False)
+        for i in range(len(questions)):
+            d = json.load(open(kg_dir / f"sample_{i}.json"))
+            kgs.append(d["parsed"] if d["valid"] else None)
 
         valid_n = sum(1 for kg in kgs if kg is not None)
         logger.info("Analysis: %d/%d valid (%.1f%%)", valid_n, len(kgs), 100 * valid_n / len(kgs))
@@ -352,17 +420,18 @@ class Pipeline:
                         fallback_count, len(kgs))
 
         ans_params = self._make_params(self.config.max_tokens_answer)
-        ans_outputs = self._batched_chat(cont_messages, ans_params, tools=tools)
-
         ans_dir = self.out / "final_answers"
-        ans_dir.mkdir(exist_ok=True)
+        raw_map = self._batched_chat_with_checkpoint(
+            cont_messages,
+            indices=list(range(len(questions))),
+            params=ans_params,
+            output_dir=ans_dir,
+            tools=tools,
+        )
+
         predictions = []
-        for i, out in enumerate(ans_outputs):
-            raw = out.outputs[0].text
-            pred = extract_answer(raw)
-            predictions.append(pred)
-            with open(ans_dir / f"sample_{i}.txt", "w") as f:
-                f.write(raw)
+        for i in range(len(questions)):
+            predictions.append(extract_answer(raw_map[i]))
 
         return predictions
 
@@ -378,19 +447,17 @@ class Pipeline:
                 {"role": "user", "content": make_baseline_prompt(premise, hypothesis)},
             ])
 
-        outputs = self._batched_chat(
-            messages_list, self._make_params(self.config.max_tokens_answer)
+        ans_dir = self.out / "final_answers"
+        raw_map = self._batched_chat_with_checkpoint(
+            messages_list,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_answer),
+            output_dir=ans_dir,
         )
 
-        ans_dir = self.out / "final_answers"
-        ans_dir.mkdir(exist_ok=True)
         predictions = []
-        for i, out in enumerate(outputs):
-            raw = out.outputs[0].text
-            pred = extract_answer(raw)
-            predictions.append(pred)
-            with open(ans_dir / f"sample_{i}.txt", "w") as f:
-                f.write(raw)
+        for i in range(len(questions)):
+            predictions.append(extract_answer(raw_map[i]))
         return predictions
 
     def _run_baseline(self, questions: list[str]) -> list[int]:
@@ -403,17 +470,15 @@ class Pipeline:
                 {"role": "user", "content": make_baseline_prompt(premise, hypothesis)},
             ])
 
-        outputs = self._batched_chat(
-            messages_list, self._make_params(self.config.max_tokens_answer)
+        ans_dir = self.out / "final_answers"
+        raw_map = self._batched_chat_with_checkpoint(
+            messages_list,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_answer),
+            output_dir=ans_dir,
         )
 
-        ans_dir = self.out / "final_answers"
-        ans_dir.mkdir(exist_ok=True)
         predictions = []
-        for i, out in enumerate(outputs):
-            raw = out.outputs[0].text
-            pred = extract_answer(raw)
-            predictions.append(pred)
-            with open(ans_dir / f"sample_{i}.txt", "w") as f:
-                f.write(raw)
+        for i in range(len(questions)):
+            predictions.append(extract_answer(raw_map[i]))
         return predictions

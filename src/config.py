@@ -19,6 +19,7 @@ class ModelConfig:
 class ExperimentConfig:
     model: ModelConfig = field(default_factory=ModelConfig)
     dataset_name: str = "causal-nlp/corr2cause"
+    dataset_path: str = ""  # if set, load from local CSV instead of HF Hub
     split: str = "test"
     method: str = "structured_enhanced"  # "baseline", "baseline_enhanced", "structured", or "structured_enhanced"
     constrained_decoding: bool = True   # regex-constrained KG generation
