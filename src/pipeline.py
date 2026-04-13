@@ -196,10 +196,17 @@ class Pipeline:
 
     def load_data(self) -> pd.DataFrame:
         if self.config.dataset_path:
-            # Load from local CSV (e.g. refactorization OOD test)
+            # Load from local CSV (e.g. refactorization / paraphrasing OOD test)
             import re as _re
             df = pd.read_csv(self.config.dataset_path)
             df = df.rename(columns={"input": "question"})
+            # Binarize labels: v1 paraphrasing uses 3-class (0=neutral, 1=entailment, 2=contradiction)
+            # Map to binary: 1 stays 1 (deducible), everything else → 0 (not deducible)
+            if df["label"].max() > 1:
+                n_before = df["label"].value_counts().to_dict()
+                df["label"] = (df["label"] == 1).astype(int)
+                logger.info("Binarized labels: %s → {0: %d, 1: %d}",
+                            n_before, (df["label"] == 0).sum(), (df["label"] == 1).sum())
             # Parse num_variables from input text if column missing
             if "num_variables" not in df.columns:
                 def _parse_nvars(text):
