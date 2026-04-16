@@ -95,7 +95,27 @@ $PY run.py \
   2>&1 | tee experiments/qwen-structured-paraph.log
 
 # ============================================================
-#  BLOCK 4: Gemma cross-model (standard + refactorization)
+#  BLOCK 4: Scaling (small model — fast, finish before Gemma)
+# ============================================================
+
+log_step "Qwen3.5-9B structured_enhanced on standard test (~2h)"
+$PY run.py \
+  --model Qwen/Qwen3.5-9B \
+  --method structured_enhanced \
+  --tp 1 \
+  --name qwen9b-structured-standard \
+  2>&1 | tee experiments/qwen9b-structured-standard.log
+
+log_step "Qwen3.5-9B baseline_enhanced on standard test (~1h)"
+$PY run.py \
+  --model Qwen/Qwen3.5-9B \
+  --method baseline_enhanced \
+  --tp 1 \
+  --name qwen9b-baseline-standard \
+  2>&1 | tee experiments/qwen9b-baseline-standard.log
+
+# ============================================================
+#  BLOCK 5: Gemma cross-model (standard + refactorization)
 # ============================================================
 
 log_step "Gemma baseline_enhanced on STANDARD test (~6h)"
@@ -123,7 +143,7 @@ $PY run.py \
   2>&1 | tee experiments/gemma4-structured-refactor.log
 
 # ============================================================
-#  BLOCK 5: Gemma paraphrasing
+#  BLOCK 6: Gemma paraphrasing
 # ============================================================
 
 log_step "Gemma baseline_enhanced on paraphrasing (~12h)"
@@ -142,26 +162,6 @@ $PY run.py \
   --dataset-path "$PAR_CSV" \
   --name gemma4-structured-paraph \
   2>&1 | tee experiments/gemma4-structured-paraph.log
-
-# ============================================================
-#  BLOCK 6: Scaling (small model)
-# ============================================================
-
-log_step "Qwen3.5-9B structured_enhanced on standard test (~2h)"
-$PY run.py \
-  --model Qwen/Qwen3.5-9B \
-  --method structured_enhanced \
-  --tp 1 \
-  --name qwen9b-structured-standard \
-  2>&1 | tee experiments/qwen9b-structured-standard.log
-
-log_step "Qwen3.5-9B baseline_enhanced on standard test (~1h)"
-$PY run.py \
-  --model Qwen/Qwen3.5-9B \
-  --method baseline_enhanced \
-  --tp 1 \
-  --name qwen9b-baseline-standard \
-  2>&1 | tee experiments/qwen9b-baseline-standard.log
 
 echo ""
 echo "========================================"
