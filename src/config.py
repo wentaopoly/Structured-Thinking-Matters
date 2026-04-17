@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Optional
 
 
 @dataclass
@@ -13,6 +14,30 @@ class ModelConfig:
     temperature: float = 0.6
     top_p: float = 0.95
     tokenizer_mode: str = "auto"  # "auto" (HF, Qwen/Gemma) or "mistral" (Magistral/Mistral)
+
+
+@dataclass
+class APIModelConfig:
+    """Config for OpenAI-compatible HTTP API backends (proxy, Azure, OpenAI, etc.).
+
+    Separate from ModelConfig because the two serving modes share almost no
+    parameters: API side has no GPU/TP/thinking-flag concerns; vllm side has
+    no concurrency/endpoint concerns.
+    """
+    model_id: str = "gpt-5.4-mini"
+    base_url_env: str = "LLM_PROXY_BASE_URL"
+    api_key_env: str = "LLM_PROXY_API_KEY"
+    temperature: float = 0.6
+    top_p: float = 0.95
+    # GPT-5-class reasoning models use max_completion_tokens, not max_tokens.
+    max_completion_tokens_kg: int = 8192
+    max_completion_tokens_answer: int = 4096
+    max_concurrency: int = 20
+    max_retries: int = 4
+    request_timeout_s: float = 120.0
+    # Optional reasoning_effort override (None = provider default).
+    # GPT-5 series accepts "minimal" | "low" | "medium" | "high".
+    reasoning_effort: Optional[str] = None
 
 
 @dataclass
@@ -35,3 +60,26 @@ class ExperimentConfig:
             ts = datetime.now().strftime("%Y%m%d-%H%M")
             model_short = self.model.model_id.split("/")[-1].lower()
             self.name = f"{model_short}-{self.method}-{ts}"
+
+
+@dataclass
+class APIExperimentConfig:
+    """Experiment config for API backend. Mirrors ExperimentConfig but drops
+    vllm-specific fields (constrained_decoding, max_model_len) and uses
+    APIModelConfig.
+    """
+    model: APIModelConfig = field(default_factory=APIModelConfig)
+    dataset_name: str = "causal-nlp/corr2cause"
+    dataset_path: str = ""
+    split: str = "test"
+    method: str = "structured_enhanced"  # baseline_enhanced or structured_enhanced
+    output_dir: str = "./experiments/"
+    name: str = ""
+    max_samples: int = 0
+    label_filter: int = -1
+
+    def __post_init__(self):
+        if not self.name:
+            ts = datetime.now().strftime("%Y%m%d-%H%M")
+            model_short = self.model.model_id.replace("/", "-").lower()
+            self.name = f"{model_short}-{self.method}-api-{ts}"

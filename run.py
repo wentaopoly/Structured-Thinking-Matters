@@ -1,80 +1,42 @@
 """CLI entry point for structured causal reasoning experiments.
 
-Usage:
-    # Structured reasoning (single conversation with KG tool call)
-    python run.py --model Qwen/Qwen3.5-27B --method structured
+Two backends:
 
-    # Baseline (direct prompting)
-    python run.py --model Qwen/Qwen3.5-27B --method baseline
+  vllm (default) — local GPU inference with regex-constrained decoding.
+    Example:
+        python run.py --backend vllm --model Qwen/Qwen3.5-27B --method structured_enhanced
 
-    # Evaluate existing experiment
-    python run.py --evaluate-only ./experiments/qwen3.5-27b-structured-20260404-1200
+  api — OpenAI-compatible HTTP endpoint (proxy, OpenAI, Azure, etc.).
+        Reads credentials from .env (LLM_PROXY_BASE_URL / LLM_PROXY_API_KEY).
+    Example:
+        python run.py --backend api --model gpt-5.4-mini --method structured_enhanced
 
-    # Custom settings
-    python run.py --model Qwen/Qwen3.5-27B --method structured \\
-        --tp 2 --max-model-len 16384 --name my-experiment
+Evaluate only (any backend):
+    python run.py --evaluate-only ./experiments/<dir>
 """
 
 import argparse
 import logging
-
-from src.config import ExperimentConfig, ModelConfig
-from src.evaluate import evaluate_experiment
-from src.pipeline import Pipeline
+import os
+from pathlib import Path
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Structured Thinking: Causal Inference with KG-Augmented LLMs",
-    )
-
-    # Model
-    parser.add_argument("--model", default="Qwen/Qwen3.5-27B", help="HuggingFace model ID")
-    parser.add_argument("--tp", type=int, default=2, help="Tensor parallel size (2 for dual A6000)")
-    parser.add_argument("--max-model-len", type=int, default=32768)
-    parser.add_argument("--gpu-util", type=float, default=0.88, help="GPU memory utilization")
-    parser.add_argument("--temperature", type=float, default=0.6)
-    parser.add_argument("--no-thinking", action="store_true", help="Disable thinking mode")
-    parser.add_argument("--tokenizer-mode", default="auto", choices=["auto", "mistral"],
-                        help="Tokenizer backend: 'auto' (HF, Qwen/Gemma) or 'mistral' (Magistral)")
-
-    # Experiment
-    parser.add_argument(
-        "--method",
-        choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced"],
-        default="structured_enhanced",
-    )
-    parser.add_argument("--no-constrained", action="store_true", help="Disable regex-constrained KG decoding")
-    parser.add_argument("--name", default="", help="Experiment name (auto-generated if empty)")
-    parser.add_argument("--dataset", default="causal-nlp/corr2cause", help="HuggingFace dataset name")
-    parser.add_argument("--dataset-path", default="", help="Local CSV path (overrides --dataset)")
-    parser.add_argument("--split", default="test", choices=["test", "validation"])
-    parser.add_argument("--output-dir", default="./experiments/")
-    parser.add_argument("--max-samples", type=int, default=0, help="Max samples to process (0=all)")
-    parser.add_argument("--label-filter", type=int, default=-1, choices=[-1, 0, 1],
-                        help="Filter by label: -1=all, 0=No only, 1=Yes only")
-    parser.add_argument("--max-tokens-kg", type=int, default=16384,
-                        help="Max tokens for KG/analysis generation (first turn)")
-    parser.add_argument("--max-tokens-answer", type=int, default=16384,
-                        help="Max tokens for final answer (second turn)")
-
-    # Evaluate only
-    parser.add_argument(
-        "--evaluate-only", type=str, default=None,
-        help="Path to experiment dir — skip inference, just evaluate",
-    )
-
-    parser.add_argument("-v", "--verbose", action="store_true")
-    args = parser.parse_args()
-
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
-    )
-
-    if args.evaluate_only:
-        evaluate_experiment(args.evaluate_only)
+def _load_dotenv() -> None:
+    """Minimal .env loader (no python-dotenv dependency)."""
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.exists():
         return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
+
+
+def _run_vllm(args) -> str:
+    from src.config import ExperimentConfig, ModelConfig
+    from src.pipeline import Pipeline
 
     model_cfg = ModelConfig(
         model_id=args.model,
@@ -99,10 +61,136 @@ def main():
         max_tokens_kg=args.max_tokens_kg,
         max_tokens_answer=args.max_tokens_answer,
     )
-
     pipeline = Pipeline(config)
     pipeline.run()
-    evaluate_experiment(str(pipeline.out))
+    return str(pipeline.out)
+
+
+def _run_api(args) -> str:
+    from src.config import APIExperimentConfig, APIModelConfig
+    from src.pipeline_api import PipelineAPI
+
+    if args.method not in ("baseline_enhanced", "structured_enhanced"):
+        raise SystemExit(
+            f"--backend api only supports 'baseline_enhanced' or "
+            f"'structured_enhanced'; got --method={args.method}"
+        )
+
+    model_cfg = APIModelConfig(
+        model_id=args.model,
+        base_url_env=args.api_base_url_env,
+        api_key_env=args.api_key_env,
+        temperature=args.temperature,
+        max_completion_tokens_kg=args.max_tokens_kg,
+        max_completion_tokens_answer=args.max_tokens_answer,
+        max_concurrency=args.max_concurrency,
+        reasoning_effort=args.reasoning_effort,
+    )
+    config = APIExperimentConfig(
+        model=model_cfg,
+        dataset_name=args.dataset,
+        dataset_path=args.dataset_path,
+        method=args.method,
+        split=args.split,
+        output_dir=args.output_dir,
+        name=args.name,
+        max_samples=args.max_samples,
+        label_filter=args.label_filter,
+    )
+    pipeline = PipelineAPI(config)
+    pipeline.run()
+    return str(pipeline.out)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Structured Thinking: Causal Inference with KG-Augmented LLMs",
+    )
+
+    # ── Backend selector ─────────────────────────────────────
+    parser.add_argument(
+        "--backend", choices=["vllm", "api"], default="vllm",
+        help="Inference backend: local vllm (default) or OpenAI-compatible HTTP API",
+    )
+
+    # ── Shared ──────────────────────────────────────────────
+    parser.add_argument("--model", default="Qwen/Qwen3.5-27B",
+                        help="vllm backend: HF model id. api backend: API model name (e.g. gpt-5.4-mini).")
+    parser.add_argument("--temperature", type=float, default=0.6)
+    parser.add_argument(
+        "--method",
+        choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced"],
+        default="structured_enhanced",
+    )
+    parser.add_argument("--name", default="", help="Experiment name (auto-generated if empty)")
+    parser.add_argument("--dataset", default="causal-nlp/corr2cause",
+                        help="HuggingFace dataset name")
+    parser.add_argument("--dataset-path", default="",
+                        help="Local CSV path (overrides --dataset)")
+    parser.add_argument("--split", default="test", choices=["test", "validation"])
+    parser.add_argument("--output-dir", default="./experiments/")
+    parser.add_argument("--max-samples", type=int, default=0,
+                        help="Max samples to process (0=all)")
+    parser.add_argument("--label-filter", type=int, default=-1, choices=[-1, 0, 1],
+                        help="Filter by label: -1=all, 0=No only, 1=Yes only")
+    parser.add_argument("--max-tokens-kg", type=int, default=16384,
+                        help="Max tokens for KG/analysis generation (first turn)")
+    parser.add_argument("--max-tokens-answer", type=int, default=16384,
+                        help="Max tokens for final answer (second turn)")
+
+    # ── vllm-only ────────────────────────────────────────────
+    parser.add_argument("--tp", type=int, default=2,
+                        help="[vllm] Tensor parallel size")
+    parser.add_argument("--max-model-len", type=int, default=32768,
+                        help="[vllm] Model context window")
+    parser.add_argument("--gpu-util", type=float, default=0.88,
+                        help="[vllm] GPU memory utilization")
+    parser.add_argument("--no-thinking", action="store_true",
+                        help="[vllm] Disable thinking mode (Qwen enable_thinking=False)")
+    parser.add_argument("--tokenizer-mode", default="auto",
+                        choices=["auto", "mistral"],
+                        help="[vllm] Tokenizer backend")
+    parser.add_argument("--no-constrained", action="store_true",
+                        help="[vllm] Disable regex-constrained KG decoding")
+
+    # ── api-only ─────────────────────────────────────────────
+    parser.add_argument("--api-base-url-env", default="LLM_PROXY_BASE_URL",
+                        help="[api] Env var name for base URL (default: LLM_PROXY_BASE_URL)")
+    parser.add_argument("--api-key-env", default="LLM_PROXY_API_KEY",
+                        help="[api] Env var name for API key (default: LLM_PROXY_API_KEY)")
+    parser.add_argument("--max-concurrency", type=int, default=20,
+                        help="[api] Max concurrent HTTP requests")
+    parser.add_argument("--reasoning-effort", default=None,
+                        choices=["minimal", "low", "medium", "high"],
+                        help="[api] GPT-5 reasoning_effort (omit for server default)")
+
+    # ── Evaluate only ────────────────────────────────────────
+    parser.add_argument(
+        "--evaluate-only", type=str, default=None,
+        help="Path to experiment dir — skip inference, just evaluate",
+    )
+    parser.add_argument("-v", "--verbose", action="store_true")
+
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
+    )
+
+    if args.evaluate_only:
+        from src.evaluate import evaluate_experiment
+        evaluate_experiment(args.evaluate_only)
+        return
+
+    if args.backend == "api":
+        _load_dotenv()
+        out = _run_api(args)
+    else:
+        out = _run_vllm(args)
+
+    from src.evaluate import evaluate_experiment
+    evaluate_experiment(out)
 
 
 if __name__ == "__main__":

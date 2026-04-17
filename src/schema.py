@@ -6,8 +6,55 @@ import json
 import re
 from typing import Optional
 
-from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import BaseModel, Field
+
+# langchain_core is optional. When present (vllm/prod env) we use its
+# convert_to_openai_tool so that emitted tool-schemas stay bit-identical
+# with historical experiments. When absent (lightweight API-only envs), we
+# fall back to a pure-Pydantic equivalent that produces the same structural
+# contract ({type:function, function:{name,description,parameters}}).
+try:
+    from langchain_core.utils.function_calling import (  # type: ignore
+        convert_to_openai_tool as _lc_convert_to_openai_tool,
+    )
+    _HAS_LANGCHAIN = True
+except ImportError:
+    _lc_convert_to_openai_tool = None  # type: ignore
+    _HAS_LANGCHAIN = False
+
+
+def _pydantic_to_openai_tool(model_cls) -> dict:
+    """Pure-Pydantic fallback: convert a BaseModel to an OpenAI tool spec.
+
+    Inlines $defs/$refs so downstream consumers don't need a resolver.
+    Produces the structure expected by the OpenAI chat.completions 'tools' arg.
+    """
+    schema = model_cls.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def inline(obj):
+        if isinstance(obj, dict):
+            if "$ref" in obj and obj["$ref"].startswith("#/$defs/"):
+                return inline(defs[obj["$ref"].split("/")[-1]])
+            return {k: inline(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [inline(x) for x in obj]
+        return obj
+
+    return {
+        "type": "function",
+        "function": {
+            "name": model_cls.__name__,
+            "description": (model_cls.__doc__ or "").strip() or model_cls.__name__,
+            "parameters": inline(schema),
+        },
+    }
+
+
+def _to_openai_tool(model_cls) -> dict:
+    if _HAS_LANGCHAIN:
+        return _lc_convert_to_openai_tool(model_cls)
+    return _pydantic_to_openai_tool(model_cls)
 
 
 # ────────── Pydantic schema ──────────
@@ -36,7 +83,7 @@ class KnowledgeGraph(BaseModel):
 
 
 # OpenAI-compatible tool definition
-TOOLS = [convert_to_openai_tool(KnowledgeGraph)]
+TOOLS = [_to_openai_tool(KnowledgeGraph)]
 
 
 # ────────── Constrained decoding regex ──────────
@@ -193,7 +240,7 @@ class CausalAnalysis(BaseModel):
     )
 
 
-TOOLS_ANALYSIS = [convert_to_openai_tool(CausalAnalysis)]
+TOOLS_ANALYSIS = [_to_openai_tool(CausalAnalysis)]
 
 
 # ────────── Constrained decoding regex (v2) ──────────
