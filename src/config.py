@@ -54,6 +54,12 @@ class ExperimentConfig:
     max_tokens_answer: int = 16384
     max_samples: int = 0  # 0 means all samples
     label_filter: int = -1  # -1 means no filter, 0=No only, 1=Yes only
+    # Turn-2 grounding probe: "none" (default) | "no_premise" (drop premise from
+    # turn-2 user message) | "scrambled_cpdag" (randomize CPDAG before turn-2)
+    probe_mode: str = "none"
+    # Schema-field ablation: comma-separated field names to drop from CPDAG
+    # tool result before turn-2. e.g. "non_adjacent,undirected".
+    drop_fields: str = ""
 
     def __post_init__(self):
         if not self.name:

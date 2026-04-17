@@ -60,6 +60,8 @@ def _run_vllm(args) -> str:
         label_filter=args.label_filter,
         max_tokens_kg=args.max_tokens_kg,
         max_tokens_answer=args.max_tokens_answer,
+        probe_mode=args.probe_mode,
+        drop_fields=args.drop_fields,
     )
     pipeline = Pipeline(config)
     pipeline.run()
@@ -152,6 +154,15 @@ def main():
                         help="[vllm] Tokenizer backend")
     parser.add_argument("--no-constrained", action="store_true",
                         help="[vllm] Disable regex-constrained KG decoding")
+    parser.add_argument("--probe-mode", default="none",
+                        choices=["none", "no_premise", "scrambled_cpdag"],
+                        help="[vllm] Turn-2 ablation: 'no_premise' drops premise "
+                             "from turn-2 user msg; 'scrambled_cpdag' randomizes "
+                             "the CPDAG before turn-2 to test grounding.")
+    parser.add_argument("--drop-fields", default="",
+                        help="[vllm] Comma-separated CPDAG fields to drop from "
+                             "turn-2 tool result (e.g. 'non_adjacent,undirected'). "
+                             "Schema ablation.")
 
     # ── api-only ─────────────────────────────────────────────
     parser.add_argument("--api-base-url-env", default="LLM_PROXY_BASE_URL",

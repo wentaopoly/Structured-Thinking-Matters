@@ -57,6 +57,42 @@ def _split_question(text: str) -> tuple[str, str]:
     return premise, hypothesis
 
 
+def _make_turn2_user(premise: str, hypothesis: str, probe_mode: str) -> str:
+    """Build the turn-2 user message, applying probe modifications."""
+    if probe_mode == "no_premise":
+        return (
+            f"Can we deduce the following: {hypothesis}? "
+            'Answer "Yes" or "No".\n'
+        )
+    return make_user_prompt(premise, hypothesis)
+
+
+def _scramble_analysis(analysis: dict, seed: int) -> dict:
+    """Shuffle/flip CPDAG edges to produce a structurally invalid version."""
+    import random as _random
+    rng = _random.Random(seed)
+    out = dict(analysis)
+    variables = list(analysis.get("variables", []))
+    if len(variables) >= 2:
+        def _new_edge(arrow: str) -> str:
+            a, b = rng.sample(variables, 2)
+            return f"{a}{arrow}{b}"
+        out["skeleton"]    = [_new_edge("-")  for _ in analysis.get("skeleton", [])]
+        out["directed"]    = [_new_edge("->") for _ in analysis.get("directed", [])]
+        out["undirected"]  = [_new_edge("-")  for _ in analysis.get("undirected", [])]
+        out["v_structures"] = []
+        out["non_adjacent"] = []
+    return out
+
+
+def _drop_analysis_fields(analysis: dict, fields_csv: str) -> dict:
+    """Drop named CPDAG fields before passing to turn-2 (schema ablation)."""
+    if not fields_csv:
+        return analysis
+    drop = {f.strip() for f in fields_csv.split(",") if f.strip()}
+    return {k: ([] if k in drop else v) for k, v in analysis.items()}
+
+
 class Pipeline:
     def __init__(self, config: ExperimentConfig):
         self.config = config
@@ -349,20 +385,31 @@ class Pipeline:
 
         cont_messages: list[list[dict]] = []
         fallback_count = 0
+        probe_mode = self.config.probe_mode
+        drop_fields = self.config.drop_fields
+        if probe_mode != "none":
+            logger.info("Turn-2 probe enabled: %s", probe_mode)
+        if drop_fields:
+            logger.info("Turn-2 schema ablation: dropping fields {%s}", drop_fields)
         for i, ((premise, hypothesis), kg) in enumerate(zip(parsed, kgs)):
             if kg:
-                # Valid analysis/KG — build tool-call continuation
+                # Apply probe / ablation modifications to the analysis dict
+                kg_for_turn2 = kg
                 if is_v2:
-                    dot = analysis_to_dot(kg)
-                    tool_content = make_tool_result_v2(kg, dot)
+                    if probe_mode == "scrambled_cpdag":
+                        kg_for_turn2 = _scramble_analysis(kg_for_turn2, seed=i)
+                    if drop_fields:
+                        kg_for_turn2 = _drop_analysis_fields(kg_for_turn2, drop_fields)
+                    dot = analysis_to_dot(kg_for_turn2)
+                    tool_content = make_tool_result_v2(kg_for_turn2, dot)
                 else:
-                    dot = kg_to_dot(kg)
-                    tool_content = make_tool_result(kg, dot, enhanced=False)
+                    dot = kg_to_dot(kg_for_turn2)
+                    tool_content = make_tool_result(kg_for_turn2, dot, enhanced=False)
 
                 tc_id = f"call{i:05d}"  # 9 chars, alphanumeric (Mistral constraint)
                 msgs = [
                     {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": make_user_prompt(premise, hypothesis)},
+                    {"role": "user", "content": _make_turn2_user(premise, hypothesis, probe_mode)},
                     {
                         "role": "assistant",
                         "content": None,
@@ -371,7 +418,7 @@ class Pipeline:
                             "type": "function",
                             "function": {
                                 "name": tool_name,
-                                "arguments": json.dumps(kg),
+                                "arguments": json.dumps(kg_for_turn2),
                             },
                         }],
                     },
