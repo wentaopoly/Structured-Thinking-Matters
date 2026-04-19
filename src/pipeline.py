@@ -161,8 +161,11 @@ class Pipeline:
             kwargs["tools"] = tools
         # Qwen's chat template reads enable_thinking from chat_template_kwargs.
         # Mistral's template doesn't understand it and will error, so skip.
-        if self.config.model.enable_thinking and not self._is_mistral_tok:
-            kwargs["chat_template_kwargs"] = {"enable_thinking": True}
+        # Must pass explicitly for False too: Qwen3 template defaults to True,
+        # so omitting the kwarg leaves thinking on, which conflicts with a
+        # constrained-decoding regex built for no-thinking (deadlocks xgrammar).
+        if not self._is_mistral_tok:
+            kwargs["chat_template_kwargs"] = {"enable_thinking": self.config.model.enable_thinking}
         return kwargs
 
     def _batched_chat_with_checkpoint(
