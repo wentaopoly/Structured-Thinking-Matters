@@ -128,7 +128,7 @@ def make_baseline_prompt(premise: str, hypothesis: str) -> str:
 
 # ─────────── Structured V2 (CausalAnalysis tool) ───────────
 
-SYSTEM_STRUCTURED_V2 = (
+_STRUCTURED_V2_ALGORITHM = (
     "You are an expert in causal inference and the PC algorithm for "
     "causal discovery from observational data.\n\n"
     "Given correlational premises (marginal dependencies and conditional "
@@ -159,7 +159,29 @@ SYSTEM_STRUCTURED_V2 = (
     "Any independence not listed is assumed to NOT hold.\n"
     "- A hypothesis is deducible iff it holds in ALL DAGs of the "
     "Markov equivalence class (all valid completions of the CPDAG).\n\n"
-    'End your final answer with exactly "Answer: Yes" or "Answer: No".'
+)
+
+# Shared between Turn 1 and Turn 2 historically; kept for backward
+# compatibility with the vllm pipeline (Qwen/Gemma) which regex-forces the
+# tool call so the "End your final answer..." line is inert on Turn 1.
+SYSTEM_STRUCTURED_V2 = (
+    _STRUCTURED_V2_ALGORITHM
+    + 'End your final answer with exactly "Answer: Yes" or "Answer: No".'
+)
+
+# Turn-1 specific variant for the API pipeline.  On API backends the
+# Turn-1 call has tool_choice="auto" (to avoid server-side reasoning
+# suppression, see R3 in /Users/wentao/Structured-Thinking-Matters/REVIEWER_REPORT.md),
+# so the "End with Answer: Yes/No" line would otherwise tempt the model
+# to skip the tool call on easy samples.  Replace it with an explicit
+# instruction to emit only the CausalAnalysis tool call in this turn.
+SYSTEM_STRUCTURED_V2_TURN1 = (
+    _STRUCTURED_V2_ALGORITHM
+    + "Your output for this turn MUST be a call to the CausalAnalysis tool "
+      "recording your complete CPDAG. Do not answer the hypothesis "
+      "(Yes/No) in this turn — even if the answer seems obvious. The "
+      "hypothesis will be evaluated against your CPDAG in a subsequent "
+      "turn. Always call the tool, including on trivial cases."
 )
 
 

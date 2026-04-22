@@ -39,6 +39,7 @@ from .evaluate import extract_answer
 from .prompts import (
     SYSTEM_BASELINE_ENHANCED,
     SYSTEM_STRUCTURED_V2,
+    SYSTEM_STRUCTURED_V2_TURN1,
     make_baseline_prompt,
     make_tool_result_v2,
     make_user_prompt,
@@ -64,26 +65,97 @@ def _split_question(text: str) -> tuple[str, str]:
 
 
 def _extract_usage(response: Any, duration_s: float) -> dict:
-    """Pull prompt/completion/reasoning token counts + latency from a response."""
+    """Pull prompt/completion/reasoning token counts + latency from a Responses-API response.
+
+    Field names in the Responses API differ from chat.completions:
+        input_tokens  ~ prompt_tokens
+        output_tokens ~ completion_tokens
+        output_tokens_details.reasoning_tokens
+        input_tokens_details.cached_tokens
+    We normalise to the chat-completions-style keys the rest of the code
+    (and downstream analysis scripts) already expect.
+    """
     u = getattr(response, "usage", None)
     if u is None:
         return {"duration_s": round(duration_s, 3)}
+    # Responses API fields
+    prompt = getattr(u, "input_tokens", None)
+    completion = getattr(u, "output_tokens", None)
+    # Fall back to chat.completions names if someone points this at the
+    # legacy endpoint (for backward compatibility during migration).
+    if prompt is None:
+        prompt = getattr(u, "prompt_tokens", 0) or 0
+    if completion is None:
+        completion = getattr(u, "completion_tokens", 0) or 0
     reasoning = 0
-    details = getattr(u, "completion_tokens_details", None)
-    if details is not None:
-        reasoning = getattr(details, "reasoning_tokens", 0) or 0
+    odetails = getattr(u, "output_tokens_details", None) or getattr(u, "completion_tokens_details", None)
+    if odetails is not None:
+        reasoning = getattr(odetails, "reasoning_tokens", 0) or 0
     cached = 0
-    pdetails = getattr(u, "prompt_tokens_details", None)
-    if pdetails is not None:
-        cached = getattr(pdetails, "cached_tokens", 0) or 0
+    idetails = getattr(u, "input_tokens_details", None) or getattr(u, "prompt_tokens_details", None)
+    if idetails is not None:
+        cached = getattr(idetails, "cached_tokens", 0) or 0
     return {
-        "prompt_tokens": getattr(u, "prompt_tokens", 0) or 0,
-        "completion_tokens": getattr(u, "completion_tokens", 0) or 0,
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
         "reasoning_tokens": reasoning,
         "cached_tokens": cached,
-        "total_tokens": getattr(u, "total_tokens", 0) or 0,
+        "total_tokens": getattr(u, "total_tokens", 0) or (prompt + completion),
         "duration_s": round(duration_s, 3),
     }
+
+
+def _to_responses_tools(chat_tools: list) -> list:
+    """Convert chat.completions tools format to Responses-API format.
+
+    chat.completions: [{"type":"function", "function":{"name":..., "description":..., "parameters":...}}]
+    responses:        [{"type":"function", "name":...,       "description":...,       "parameters":...}]
+    """
+    out = []
+    for t in chat_tools:
+        if t.get("type") == "function" and "function" in t:
+            f = t["function"]
+            out.append({
+                "type": "function",
+                "name": f.get("name"),
+                "description": f.get("description", ""),
+                "parameters": f.get("parameters", {}),
+            })
+        else:
+            out.append(t)  # already in responses format
+    return out
+
+
+def _responses_get_tool_call(response: Any, name: str) -> Optional[dict]:
+    """Extract a single named function_call from a Responses-API response.
+
+    Returns {"call_id": ..., "name": ..., "arguments": ...} or None.
+    """
+    for item in getattr(response, "output", []) or []:
+        if getattr(item, "type", None) == "function_call":
+            if getattr(item, "name", None) == name:
+                return {
+                    "call_id": getattr(item, "call_id", ""),
+                    "name": item.name,
+                    "arguments": getattr(item, "arguments", "") or "",
+                }
+    return None
+
+
+def _responses_get_text(response: Any) -> str:
+    """Extract the final output text from a Responses-API response."""
+    # Prefer the convenience accessor when available.
+    text = getattr(response, "output_text", None)
+    if text:
+        return text
+    # Otherwise walk message items manually.
+    parts = []
+    for item in getattr(response, "output", []) or []:
+        if getattr(item, "type", None) == "message":
+            for c in getattr(item, "content", []) or []:
+                if getattr(c, "type", None) in ("output_text", "text"):
+                    parts.append(getattr(c, "text", "") or "")
+    return "".join(parts)
 
 
 class _Progress:
@@ -168,21 +240,45 @@ class PipelineAPI:
     # ── core async helper with retry ─────────────────────────────────
 
     def _base_kwargs(self, **override) -> dict:
-        k: dict = {
-            "model": self.config.model.model_id,
-            "temperature": self.config.model.temperature,
-            "top_p": self.config.model.top_p,
-        }
-        if self.config.model.reasoning_effort:
-            k["reasoning_effort"] = self.config.model.reasoning_effort
+        """Build common kwargs for a Responses-API call.
+
+        We migrated from chat.completions → responses (2026-04-22) because
+        gpt-5.4-mini with tools + reasoning_effort is only supported on
+        the Responses endpoint.  Field mapping:
+            messages                -> input
+            max_completion_tokens   -> max_output_tokens
+            reasoning_effort="high" -> reasoning={"effort":"high"}
+            tools (chat format)     -> tools (responses format, flattened)
+        """
+        k: dict = {"model": self.config.model.model_id}
+        # gpt-5-series reasoning models reject temperature/top_p on the
+        # Responses endpoint.  We still accept them in APIModelConfig for
+        # backward compatibility but only pass them through when reasoning
+        # is disabled (i.e. non-reasoning models like gpt-4o).
+        if not self.config.model.reasoning_effort:
+            k["temperature"] = self.config.model.temperature
+            k["top_p"] = self.config.model.top_p
+        else:
+            k["reasoning"] = {"effort": self.config.model.reasoning_effort}
+        # Map caller-supplied chat.completions-style keys to Responses-API ones.
+        for src, dst in (
+            ("messages", "input"),
+            ("max_completion_tokens", "max_output_tokens"),
+        ):
+            if src in override:
+                override[dst] = override.pop(src)
+        if "tools" in override:
+            override["tools"] = _to_responses_tools(override["tools"])
         k.update(override)
         return k
 
     async def _chat_once(self, **kwargs) -> tuple[Any, float]:
-        """Make a chat call with retry. Returns (response, total_duration_s).
+        """Make a Responses-API call with retry.
 
-        duration_s is wall-clock time across all retry attempts, which is
-        what matters for per-sample cost/latency accounting.
+        Returns (response, total_duration_s) where duration_s is wall-clock
+        across all retry attempts — matters for per-sample cost/latency
+        accounting.  Kept the name `_chat_once` to minimise diff; the
+        underlying endpoint is /v1/responses now.
         """
         max_retries = self.config.model.max_retries
         last_exc: Optional[Exception] = None
@@ -190,7 +286,7 @@ class PipelineAPI:
         for attempt in range(max_retries + 1):
             try:
                 async with self.semaphore:
-                    resp = await self.client.chat.completions.create(**kwargs)
+                    resp = await self.client.responses.create(**kwargs)
                 return resp, time.time() - t_start
             except _RETRYABLE_EXC as e:
                 last_exc = e
@@ -443,7 +539,7 @@ class PipelineAPI:
             return
 
         messages = [
-            {"role": "system", "content": SYSTEM_STRUCTURED_V2},
+            {"role": "system", "content": SYSTEM_STRUCTURED_V2_TURN1},
             {"role": "user", "content": make_user_prompt(premise, hypothesis)},
         ]
 
@@ -451,10 +547,13 @@ class PipelineAPI:
         parsed: Optional[dict] = None
         error: Optional[str] = None
         usage: Optional[dict] = None
+        # Responses API tool_choice shape:
+        #   "auto" / "required" / "none" stay as strings
+        #   {"type":"function","name":"X"} for name-forced (no nested "function")
         if self.config.model.tool_choice == "auto":
             tc: Any = "auto"
         else:
-            tc = {"type": "function", "function": {"name": "CausalAnalysis"}}
+            tc = {"type": "function", "name": "CausalAnalysis"}
         try:
             r, dt = await self._chat_once(**self._base_kwargs(
                 messages=messages,
@@ -463,15 +562,15 @@ class PipelineAPI:
                 max_completion_tokens=self.config.model.max_completion_tokens_kg,
             ))
             usage = _extract_usage(r, dt)
-            msg = r.choices[0].message
-            if msg.tool_calls:
-                raw = msg.tool_calls[0].function.arguments or ""
+            tc_item = _responses_get_tool_call(r, "CausalAnalysis")
+            if tc_item:
+                raw = tc_item["arguments"] or ""
                 try:
                     parsed = json.loads(raw)
                 except json.JSONDecodeError:
                     parsed = parse_analysis_from_output(raw)
             else:
-                raw = msg.content or ""
+                raw = _responses_get_text(r)
                 parsed = parse_analysis_from_output(raw)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
@@ -501,25 +600,23 @@ class PipelineAPI:
             dot = analysis_to_dot(kg)
             tool_content = make_tool_result_v2(kg, dot)
             tc_id = f"call{idx:05d}"
+            # Responses-API input shape: plain messages + function_call /
+            # function_call_output items.  Unlike chat.completions, the prior
+            # tool_call is NOT attached to an assistant message; it's a
+            # separate item with type "function_call".
             messages = [
                 {"role": "system", "content": SYSTEM_STRUCTURED_V2},
                 {"role": "user", "content": make_user_prompt(premise, hypothesis)},
                 {
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [{
-                        "id": tc_id,
-                        "type": "function",
-                        "function": {
-                            "name": "CausalAnalysis",
-                            "arguments": json.dumps(kg),
-                        },
-                    }],
+                    "type": "function_call",
+                    "call_id": tc_id,
+                    "name": "CausalAnalysis",
+                    "arguments": json.dumps(kg),
                 },
                 {
-                    "role": "tool",
-                    "tool_call_id": tc_id,
-                    "content": tool_content,
+                    "type": "function_call_output",
+                    "call_id": tc_id,
+                    "output": tool_content,
                 },
             ]
             tools: Optional[list] = TOOLS_ANALYSIS
@@ -544,7 +641,7 @@ class PipelineAPI:
         try:
             r, dt = await self._chat_once(**self._base_kwargs(**call_kwargs))
             usage = _extract_usage(r, dt)
-            text = r.choices[0].message.content or ""
+            text = _responses_get_text(r)
         except Exception as e:
             failed = True
             logger.warning("Turn 2 sample %d exhausted retries: %s", idx, e)
@@ -609,7 +706,7 @@ class PipelineAPI:
                 max_completion_tokens=self.config.model.max_completion_tokens_answer,
             ))
             usage = _extract_usage(r, dt)
-            text = r.choices[0].message.content or ""
+            text = _responses_get_text(r)
         except Exception as e:
             failed = True
             logger.warning("Baseline sample %d exhausted retries: %s", idx, e)
