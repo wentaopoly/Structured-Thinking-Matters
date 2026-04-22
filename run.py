@@ -87,6 +87,7 @@ def _run_api(args) -> str:
         max_completion_tokens_answer=args.max_tokens_answer,
         max_concurrency=args.max_concurrency,
         reasoning_effort=args.reasoning_effort,
+        tool_choice=args.tool_choice,
     )
     config = APIExperimentConfig(
         model=model_cfg,
@@ -174,6 +175,11 @@ def main():
     parser.add_argument("--reasoning-effort", default=None,
                         choices=["minimal", "low", "medium", "high"],
                         help="[api] GPT-5 reasoning_effort (omit for server default)")
+    parser.add_argument("--tool-choice", default="required",
+                        choices=["required", "auto"],
+                        help="[api] Turn-1 tool_choice: 'required' (name-forced CausalAnalysis) "
+                             "or 'auto' (model decides). 'auto' tests whether strict "
+                             "tool_choice suppresses server-side reasoning.")
 
     # ── Evaluate only ────────────────────────────────────────
     parser.add_argument(

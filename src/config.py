@@ -38,6 +38,9 @@ class APIModelConfig:
     # Optional reasoning_effort override (None = provider default).
     # GPT-5 series accepts "minimal" | "low" | "medium" | "high".
     reasoning_effort: Optional[str] = None
+    # Turn-1 tool_choice: "required" (name-forced, default) or "auto" (model decides).
+    # "auto" tests whether strict tool_choice suppresses server-side reasoning.
+    tool_choice: str = "required"
 
 
 @dataclass

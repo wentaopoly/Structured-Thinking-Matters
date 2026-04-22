@@ -451,11 +451,15 @@ class PipelineAPI:
         parsed: Optional[dict] = None
         error: Optional[str] = None
         usage: Optional[dict] = None
+        if self.config.model.tool_choice == "auto":
+            tc: Any = "auto"
+        else:
+            tc = {"type": "function", "function": {"name": "CausalAnalysis"}}
         try:
             r, dt = await self._chat_once(**self._base_kwargs(
                 messages=messages,
                 tools=TOOLS_ANALYSIS,
-                tool_choice={"type": "function", "function": {"name": "CausalAnalysis"}},
+                tool_choice=tc,
                 max_completion_tokens=self.config.model.max_completion_tokens_kg,
             ))
             usage = _extract_usage(r, dt)
@@ -474,13 +478,15 @@ class PipelineAPI:
             logger.warning("Turn 1 sample %d exhausted retries: %s", idx, error)
 
         valid = parsed is not None and validate_analysis(parsed)
-        record = {"raw": raw, "parsed": parsed, "valid": valid}
-        if usage is not None:
-            record["usage"] = usage
-        if error:
-            record["error"] = error
-        with open(target, "w") as f:
-            json.dump(record, f, indent=2, ensure_ascii=False)
+        # If the call itself failed (e.g. proxy 503, exhausted retries) we must
+        # NOT write a checkpoint — otherwise resume would skip this sample and
+        # treat the failure as canonical.  Only persist real responses.
+        if error is None:
+            record = {"raw": raw, "parsed": parsed, "valid": valid}
+            if usage is not None:
+                record["usage"] = usage
+            with open(target, "w") as f:
+                json.dump(record, f, indent=2, ensure_ascii=False)
         await prog.tick(failed=not valid)
 
     async def _turn2_one(
@@ -543,15 +549,17 @@ class PipelineAPI:
             failed = True
             logger.warning("Turn 2 sample %d exhausted retries: %s", idx, e)
 
-        with open(target, "w") as f:
-            f.write(text)
-        # Sibling usage file keeps final_answers/*.txt backward-compatible.
-        usage_target = ans_dir / f"sample_{idx}.usage.json"
-        record = {"fallback": kg is None, "failed": failed}
-        if usage is not None:
-            record.update(usage)
-        with open(usage_target, "w") as f:
-            json.dump(record, f)
+        # Only checkpoint real responses.  Failed calls must not create files,
+        # so resume can retry them rather than treating them as done.
+        if not failed:
+            with open(target, "w") as f:
+                f.write(text)
+            usage_target = ans_dir / f"sample_{idx}.usage.json"
+            record = {"fallback": kg is None, "failed": failed}
+            if usage is not None:
+                record.update(usage)
+            with open(usage_target, "w") as f:
+                json.dump(record, f)
         await prog.tick(failed=failed)
 
     # ── baseline_enhanced: single turn ──────────────────────────────
@@ -605,12 +613,15 @@ class PipelineAPI:
         except Exception as e:
             failed = True
             logger.warning("Baseline sample %d exhausted retries: %s", idx, e)
-        with open(target, "w") as f:
-            f.write(text)
-        usage_target = ans_dir / f"sample_{idx}.usage.json"
-        record = {"failed": failed}
-        if usage is not None:
-            record.update(usage)
-        with open(usage_target, "w") as f:
-            json.dump(record, f)
+        # Only checkpoint real responses — don't let transient failures
+        # masquerade as completed samples on resume.
+        if not failed:
+            with open(target, "w") as f:
+                f.write(text)
+            usage_target = ans_dir / f"sample_{idx}.usage.json"
+            record = {"failed": failed}
+            if usage is not None:
+                record.update(usage)
+            with open(usage_target, "w") as f:
+                json.dump(record, f)
         await prog.tick(failed=failed)
