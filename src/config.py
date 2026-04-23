@@ -63,6 +63,20 @@ class ExperimentConfig:
     # Schema-field ablation: comma-separated field names to drop from CPDAG
     # tool result before turn-2. e.g. "non_adjacent,undirected".
     drop_fields: str = ""
+    # Baseline prompt variant: "enhanced" (default — SYSTEM_BASELINE_ENHANCED)
+    # or "struct" (SYSTEM_STRUCTURED_V2 — for instruction-matched baseline,
+    # see REVIEWER_REPORT.md W1).
+    baseline_prompt_variant: str = "enhanced"
+    # Clean --PC-prompt ablation: swap SYSTEM_STRUCTURED_V2 for a neutral
+    # prompt and make_tool_result_v2 for a neutral Turn-2 template. Isolates
+    # the PC-prompt contribution from Turn-2 vocabulary alignment (see
+    # REVIEWER_REPORT.md W2).
+    neutral_prompt: bool = False
+    # Prompt-sensitivity ablation: use SYSTEM_STRUCTURED_V2_PARAPHRASE
+    # instead of SYSTEM_STRUCTURED_V2 (same operational semantics, different
+    # wording). Tests whether F1 depends on the exact phrasing of the PC
+    # algorithm or on its reasoning content (REVIEWER_REPORT P1-13).
+    paraphrase_prompt: bool = False
 
     def __post_init__(self):
         if not self.name:

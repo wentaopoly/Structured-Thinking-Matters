@@ -26,9 +26,12 @@ from .prompts import (
     SYSTEM_BASELINE_ENHANCED,
     SYSTEM_STRUCTURED_ENHANCED,
     SYSTEM_STRUCTURED_V2,
+    SYSTEM_STRUCTURED_V2_NEUTRAL,
+    SYSTEM_STRUCTURED_V2_PARAPHRASE,
     make_baseline_prompt,
     make_tool_result,
     make_tool_result_v2,
+    make_tool_result_v2_neutral,
     make_user_prompt,
 )
 from .schema import (
@@ -67,21 +70,54 @@ def _make_turn2_user(premise: str, hypothesis: str, probe_mode: str) -> str:
     return make_user_prompt(premise, hypothesis)
 
 
-def _scramble_analysis(analysis: dict, seed: int) -> dict:
-    """Shuffle/flip CPDAG edges to produce a structurally invalid version."""
+def _scramble_analysis(analysis: dict, seed: int, mode: str = "all") -> dict:
+    """Shuffle/flip CPDAG edges to produce a structurally invalid version.
+
+    ``mode`` controls which CPDAG components get randomised:
+      - "all" (default): the full scramble originally used by scrambled_cpdag.
+        Randomises skeleton / directed / undirected; empties v_structures and
+        non_adjacent. Everything downstream is noise.
+      - "skeleton_only": only randomise `skeleton`; leave v_structures,
+        non_adjacent, directed, undirected untouched.
+      - "vstruct_only": only randomise `v_structures`; leave everything else
+        untouched (pairs of variables sampled per v-structure triple).
+      - "directed_only": only randomise `directed`; leave skeleton /
+        undirected / v_structures / non_adjacent untouched.
+    """
     import random as _random
     rng = _random.Random(seed)
     out = dict(analysis)
     variables = list(analysis.get("variables", []))
-    if len(variables) >= 2:
-        def _new_edge(arrow: str) -> str:
-            a, b = rng.sample(variables, 2)
-            return f"{a}{arrow}{b}"
+    if len(variables) < 2:
+        return out
+
+    def _new_edge(arrow: str) -> str:
+        a, b = rng.sample(variables, 2)
+        return f"{a}{arrow}{b}"
+
+    def _new_triple() -> str:
+        # v-structures use "X -> Z <- Y" notation (3 distinct vars)
+        if len(variables) < 3:
+            return ""
+        x, z, y = rng.sample(variables, 3)
+        return f"{x} -> {z} <- {y}"
+
+    if mode == "all":
         out["skeleton"]    = [_new_edge("-")  for _ in analysis.get("skeleton", [])]
         out["directed"]    = [_new_edge("->") for _ in analysis.get("directed", [])]
         out["undirected"]  = [_new_edge("-")  for _ in analysis.get("undirected", [])]
         out["v_structures"] = []
         out["non_adjacent"] = []
+    elif mode == "skeleton_only":
+        out["skeleton"] = [_new_edge("-") for _ in analysis.get("skeleton", [])]
+    elif mode == "vstruct_only":
+        orig = analysis.get("v_structures", [])
+        new = [_new_triple() for _ in orig]
+        out["v_structures"] = [t for t in new if t]
+    elif mode == "directed_only":
+        out["directed"] = [_new_edge("->") for _ in analysis.get("directed", [])]
+    else:
+        raise ValueError(f"Unknown scramble mode: {mode}")
     return out
 
 
@@ -315,7 +351,12 @@ class Pipeline:
 
         # Select components based on version
         if is_v2:
-            sys_prompt = SYSTEM_STRUCTURED_V2
+            if self.config.neutral_prompt:
+                sys_prompt = SYSTEM_STRUCTURED_V2_NEUTRAL
+            elif self.config.paraphrase_prompt:
+                sys_prompt = SYSTEM_STRUCTURED_V2_PARAPHRASE
+            else:
+                sys_prompt = SYSTEM_STRUCTURED_V2
             tools = TOOLS_ANALYSIS
             tool_name = "CausalAnalysis"
         else:
@@ -394,17 +435,29 @@ class Pipeline:
             logger.info("Turn-2 probe enabled: %s", probe_mode)
         if drop_fields:
             logger.info("Turn-2 schema ablation: dropping fields {%s}", drop_fields)
+        _scramble_mode_map = {
+            "scrambled_cpdag":          "all",
+            "scrambled_skeleton_only":  "skeleton_only",
+            "scrambled_vstruct_only":   "vstruct_only",
+            "scrambled_directed_only":  "directed_only",
+        }
         for i, ((premise, hypothesis), kg) in enumerate(zip(parsed, kgs)):
             if kg:
                 # Apply probe / ablation modifications to the analysis dict
                 kg_for_turn2 = kg
                 if is_v2:
-                    if probe_mode == "scrambled_cpdag":
-                        kg_for_turn2 = _scramble_analysis(kg_for_turn2, seed=i)
+                    if probe_mode in _scramble_mode_map:
+                        kg_for_turn2 = _scramble_analysis(
+                            kg_for_turn2, seed=i,
+                            mode=_scramble_mode_map[probe_mode],
+                        )
                     if drop_fields:
                         kg_for_turn2 = _drop_analysis_fields(kg_for_turn2, drop_fields)
                     dot = analysis_to_dot(kg_for_turn2)
-                    tool_content = make_tool_result_v2(kg_for_turn2, dot)
+                    if self.config.neutral_prompt:
+                        tool_content = make_tool_result_v2_neutral(kg_for_turn2, dot)
+                    else:
+                        tool_content = make_tool_result_v2(kg_for_turn2, dot)
                 else:
                     dot = kg_to_dot(kg_for_turn2)
                     tool_content = make_tool_result(kg_for_turn2, dot, enhanced=False)
@@ -495,12 +548,22 @@ class Pipeline:
     # ── baseline: direct prompting ───────────────────
 
     def _run_baseline_enhanced(self, questions: list[str]) -> list[int]:
-        logger.info("Baseline (enhanced): direct prompting (%d samples)…", len(questions))
+        # W1 fix: allow the baseline to use SYSTEM_STRUCTURED_V2 so the
+        # baseline and structured arms share the exact same Turn-1 system
+        # prompt (instruction-matched baseline).
+        if self.config.baseline_prompt_variant == "struct":
+            sys_prompt = SYSTEM_STRUCTURED_V2
+            logger.info("Baseline (enhanced, struct prompt): direct prompting (%d samples)…",
+                        len(questions))
+        else:
+            sys_prompt = SYSTEM_BASELINE_ENHANCED
+            logger.info("Baseline (enhanced): direct prompting (%d samples)…",
+                        len(questions))
         messages_list = []
         for q in questions:
             premise, hypothesis = _split_question(q)
             messages_list.append([
-                {"role": "system", "content": SYSTEM_BASELINE_ENHANCED},
+                {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": make_baseline_prompt(premise, hypothesis)},
             ])
 

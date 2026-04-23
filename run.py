@@ -62,6 +62,9 @@ def _run_vllm(args) -> str:
         max_tokens_answer=args.max_tokens_answer,
         probe_mode=args.probe_mode,
         drop_fields=args.drop_fields,
+        baseline_prompt_variant=args.baseline_prompt_variant,
+        neutral_prompt=args.neutral_prompt,
+        paraphrase_prompt=args.paraphrase_prompt,
     )
     pipeline = Pipeline(config)
     pipeline.run()
@@ -156,14 +159,39 @@ def main():
     parser.add_argument("--no-constrained", action="store_true",
                         help="[vllm] Disable regex-constrained KG decoding")
     parser.add_argument("--probe-mode", default="none",
-                        choices=["none", "no_premise", "scrambled_cpdag"],
+                        choices=["none", "no_premise", "scrambled_cpdag",
+                                 "scrambled_skeleton_only",
+                                 "scrambled_vstruct_only",
+                                 "scrambled_directed_only"],
                         help="[vllm] Turn-2 ablation: 'no_premise' drops premise "
                              "from turn-2 user msg; 'scrambled_cpdag' randomizes "
-                             "the CPDAG before turn-2 to test grounding.")
+                             "the full CPDAG before turn-2 to test grounding; "
+                             "'scrambled_{skeleton,vstruct,directed}_only' "
+                             "randomises only that component (partial-scramble, "
+                             "REVIEWER_REPORT P1-10).")
     parser.add_argument("--drop-fields", default="",
                         help="[vllm] Comma-separated CPDAG fields to drop from "
                              "turn-2 tool result (e.g. 'non_adjacent,undirected'). "
                              "Schema ablation.")
+    parser.add_argument("--baseline-prompt-variant", default="enhanced",
+                        choices=["enhanced", "struct"],
+                        help="[vllm] Baseline Turn-1 system prompt: 'enhanced' "
+                             "(default, SYSTEM_BASELINE_ENHANCED) vs 'struct' "
+                             "(SYSTEM_STRUCTURED_V2, for instruction-matched "
+                             "baseline, REVIEWER_REPORT P0-1). Only effective "
+                             "with --method baseline_enhanced.")
+    parser.add_argument("--neutral-prompt", action="store_true",
+                        help="[vllm] Replace SYSTEM_STRUCTURED_V2 + "
+                             "make_tool_result_v2 with their neutral (PC-free) "
+                             "counterparts. Used for the clean --PC-prompt "
+                             "ablation (REVIEWER_REPORT P0-3). Only effective "
+                             "with --method structured_enhanced.")
+    parser.add_argument("--paraphrase-prompt", action="store_true",
+                        help="[vllm] Use SYSTEM_STRUCTURED_V2_PARAPHRASE (same "
+                             "operational semantics, different wording). "
+                             "Prompt-sensitivity ablation (REVIEWER_REPORT "
+                             "P1-13). Only effective with --method "
+                             "structured_enhanced.")
 
     # ── api-only ─────────────────────────────────────────────
     parser.add_argument("--api-base-url-env", default="LLM_PROXY_BASE_URL",

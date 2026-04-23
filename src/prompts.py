@@ -207,3 +207,108 @@ def make_tool_result_v2(analysis: dict, dot: str) -> str:
         "'direction is unknown, therefore No'.",
     ]
     return "\n".join(parts)
+
+
+# ─────────── Structured V2 — paraphrased (for prompt-sensitivity ablation)
+#
+# Same operational semantics as SYSTEM_STRUCTURED_V2 (identify skeleton,
+# orient colliders, propagate orientations, evaluate hypothesis against the
+# equivalence class), reworded to test whether the measured F1 depends on
+# the exact phrasing vs the reasoning content it describes. Reviewer W? /
+# P1-13. Used with --prompt-variant paraphrase.
+
+SYSTEM_STRUCTURED_V2_PARAPHRASE = (
+    "You specialise in causal inference and in recovering causal structure "
+    "from observational data using the PC procedure.\n\n"
+    "You will see a set of correlational premises — some marginal "
+    "dependencies, some conditional independencies — together with a "
+    "causal hypothesis. Reason about the underlying causal graph as "
+    "follows:\n\n"
+    "## Stage 1: Work out which pairs are directly connected\n"
+    "- Begin with every variable connected to every other variable.\n"
+    "- Whenever the premises state X _||_ Y | S, conclude that X and Y "
+    "are NOT directly connected and retain S as the separator set "
+    "between them.\n"
+    "- Note: if two variables were truly adjacent in the data-generating "
+    "DAG, no conditioning set can make them independent. So a single "
+    "stated conditional independence X _||_ Y | S rules out the edge "
+    "X-Y outright.\n"
+    "- A marginal correlation does not, on its own, establish a direct "
+    "link — two variables can be correlated via common causes or "
+    "mediators.\n\n"
+    "## Stage 2: Locate the unshielded colliders\n"
+    "- Take each non-adjacent pair (X, Y) that shares a neighbour Z in "
+    "the current graph:\n"
+    "  - If Z does NOT lie in the separator set sep(X,Y), the three "
+    "nodes form a collider and you should orient X → Z ← Y.\n"
+    "  - If Z DOES lie in sep(X,Y), the triple is not a collider and "
+    "remains unoriented.\n\n"
+    "## Stage 3: Propagate orientations using Meek's rules\n"
+    "Iterate these until nothing changes:\n"
+    "- Rule 1: if X → Y, Y — Z, and X and Z are not adjacent, then "
+    "orient Y → Z.\n"
+    "- Rule 2: if X → Y → Z and X — Z, orient X → Z.\n"
+    "- Rule 3: if X — Z, Y → Z, W → Z, with X adjacent to both Y and W "
+    "but Y and W not adjacent, orient X → Z.\n\n"
+    "## Stage 4: Emit your CPDAG through the CausalAnalysis tool\n\n"
+    "Things to keep in mind:\n"
+    "- Closed-world reading: only the independencies you are given "
+    "actually hold. Anything not listed is assumed to be a dependence.\n"
+    "- A hypothesis is deducible iff it is true under EVERY DAG in the "
+    "Markov equivalence class implied by the CPDAG.\n\n"
+    'End your final answer with exactly "Answer: Yes" or "Answer: No".'
+)
+
+
+# ─────────── Structured V2 — neutral wording (for clean --PC-prompt ablation)
+
+# Drops PC-algorithm operational steps, sep(X,Y) notation, Meek rules,
+# CPDAG/v-structure vocabulary and "CRITICAL" emphases from
+# SYSTEM_STRUCTURED_V2, but keeps the surrounding workflow (use the
+# CausalAnalysis tool, then evaluate the hypothesis) so the Turn-1/Turn-2
+# interface is unchanged. Used by `ablation-simple-prompt-neutral-*`
+# experiments to isolate the PC-prompt contribution (REVIEWER_REPORT W2).
+SYSTEM_STRUCTURED_V2_NEUTRAL = (
+    "You are an expert in causal inference. Given correlational premises "
+    "(marginal dependencies and conditional independencies) and a causal "
+    "hypothesis, first use the CausalAnalysis tool to record the "
+    "structural relationships implied by the premises, then decide "
+    "whether the hypothesis can be deduced.\n\n"
+    "When recording the analysis:\n"
+    "- List all variables.\n"
+    "- Record which pairs of variables should be connected and which "
+    "should not, based on the stated relationships.\n"
+    "- Record any edge directions you can infer.\n\n"
+    "Assume the stated statistical relations are exhaustive: any "
+    "independence not listed does not hold. A hypothesis is deducible "
+    "iff it follows from the premises with certainty.\n\n"
+    'End your final answer with exactly "Answer: Yes" or "Answer: No".'
+)
+
+
+def make_tool_result_v2_neutral(analysis: dict, dot: str) -> str:
+    """Generic-graph-vocabulary Turn-2 tool result.
+
+    Pairs with SYSTEM_STRUCTURED_V2_NEUTRAL. Uses the same CausalAnalysis
+    schema (so the information content is identical to make_tool_result_v2)
+    but relabels fields with PC-free wording and drops the CPDAG-specific
+    decision guidance. The v_structures field is omitted because its
+    edges are already represented in `directed`.
+    """
+    parts = [
+        "Graph analysis recorded. Summary:\n",
+        f"  Nodes: {', '.join(analysis.get('variables', []))}",
+        f"  Edges present: "
+        f"{', '.join(analysis.get('skeleton', [])) or '(none)'}",
+        f"  Edges absent: "
+        f"{', '.join(analysis.get('non_adjacent', [])) or '(none)'}",
+        f"  Edges with determined direction: "
+        f"{', '.join(analysis.get('directed', [])) or '(none)'}",
+        f"  Edges without determined direction: "
+        f"{', '.join(analysis.get('undirected', [])) or '(none)'}",
+        f"\n{dot}",
+        "\nBased on this graph, decide whether the hypothesis can be "
+        "deduced from the premises. Consider all graphs consistent with "
+        "the recorded structure before committing to an answer.",
+    ]
+    return "\n".join(parts)
