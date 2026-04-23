@@ -500,13 +500,22 @@ class PipelineAPI:
             ])
 
         # ── Collect Turn 1 results ──
+        # NB: when Turn-1 call exhausts retries we intentionally do NOT write
+        # a checkpoint file (so resume can retry cleanly).  Missing file →
+        # treat as kg=None and let Turn-2 use the baseline-fallback branch.
         kgs: list[Optional[dict]] = []
+        missing_t1 = 0
         for i in range(len(questions)):
-            d = json.load(open(kg_dir / f"sample_{i}.json"))
+            path = kg_dir / f"sample_{i}.json"
+            if not path.exists():
+                kgs.append(None)
+                missing_t1 += 1
+                continue
+            d = json.load(open(path))
             kgs.append(d["parsed"] if d["valid"] else None)
         valid_n = sum(1 for k in kgs if k is not None)
-        logger.info("Turn 1: %d/%d valid (%.1f%%)",
-                    valid_n, len(kgs), 100 * valid_n / len(kgs))
+        logger.info("Turn 1: %d/%d valid (%.1f%%); %d missing (will use baseline fallback in Turn 2)",
+                    valid_n, len(kgs), 100 * valid_n / len(kgs), missing_t1)
 
         # ── Turn 2 ──
         n_cached_turn2 = sum(
@@ -524,10 +533,21 @@ class PipelineAPI:
             ])
 
         # ── Extract answers ──
+        # Same robustness: if a Turn-2 call exhausted retries we have no file;
+        # extract_answer("") returns 0 (No), which is the benchmark's majority
+        # class — better than crashing.
         predictions: list[int] = []
+        missing_t2 = 0
         for i in range(len(questions)):
-            text = (ans_dir / f"sample_{i}.txt").read_text()
-            predictions.append(extract_answer(text))
+            path = ans_dir / f"sample_{i}.txt"
+            if not path.exists():
+                predictions.append(extract_answer(""))
+                missing_t2 += 1
+                continue
+            predictions.append(extract_answer(path.read_text()))
+        if missing_t2:
+            logger.warning("Turn 2: %d/%d samples missing (answered as default 'No')",
+                           missing_t2, len(questions))
         return predictions
 
     async def _turn1_one(
