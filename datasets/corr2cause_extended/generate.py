@@ -72,11 +72,18 @@ def _to_nx(dag: cd.DAG) -> nx.DiGraph:
     return g
 
 
-def _all_cis(dag: cd.DAG) -> tuple[list[tuple[int, int]], list[tuple[int, int, list[int]]]]:
+def _all_cis(dag: cd.DAG, max_cis_per_pair: int = 0) -> tuple[
+        list[tuple[int, int]], list[tuple[int, int, list[int]]]]:
     """Return (correlations, conditional_independencies) for the DAG.
 
     correlations: pairs (X,Y) that are NOT marginally independent.
     cond_inds: list of (X, Y, conditioning_set) such that X ⊥ Y | Z holds.
+
+    For larger n (>=10) enumerating ALL d-separation subsets explodes
+    (e.g. n=11 has up to 28K CIs) and overflows the model context. The
+    `max_cis_per_pair` parameter caps how many separators to record per
+    pair, preferring shorter conditioning sets (smaller Z first). 0 means
+    no cap (matches original Corr2Cause behaviour at n<=6).
     """
     g = _to_nx(dag)
     nodes = sorted(dag.nodes)
@@ -86,12 +93,18 @@ def _all_cis(dag: cd.DAG) -> tuple[list[tuple[int, int]], list[tuple[int, int, l
         is_marginal_indep = nx.is_d_separator(g, {x}, {y}, set())
         if not is_marginal_indep:
             corrs.append((x, y))
-        # Enumerate ALL conditioning subsets of remaining variables
+        # Enumerate conditioning subsets ordered by size (smallest first)
         others = [n for n in nodes if n != x and n != y]
+        kept = 0
         for r in range(len(others) + 1):
             for z in combinations(others, r):
                 if nx.is_d_separator(g, {x}, {y}, set(z)):
                     cond_inds.append((x, y, list(z)))
+                    kept += 1
+                    if max_cis_per_pair > 0 and kept >= max_cis_per_pair:
+                        break
+            if max_cis_per_pair > 0 and kept >= max_cis_per_pair:
+                break
     return corrs, cond_inds
 
 
@@ -179,9 +192,10 @@ def _verbalize(dag: cd.DAG,
     return premise
 
 
-def _build_instances(dag: cd.DAG, mec_id: int) -> list[dict]:
+def _build_instances(dag: cd.DAG, mec_id: int,
+                      max_cis_per_pair: int = 0) -> list[dict]:
     n = len(dag.nodes)
-    corrs, cond_inds = _all_cis(dag)
+    corrs, cond_inds = _all_cis(dag, max_cis_per_pair=max_cis_per_pair)
     premise = _verbalize(dag, corrs, cond_inds, n)
 
     cpdag = dag.cpdag()
@@ -315,6 +329,10 @@ def main() -> None:
     ap.add_argument("--out", type=str, required=True)
     ap.add_argument("--max-attempts", type=int, default=0,
                     help="Max DAG samples before giving up; 0 = 20 * num_graphs")
+    ap.add_argument("--max-cis-per-pair", type=int, default=0,
+                    help="Cap CIs per (X,Y) pair to keep premise short for "
+                         "larger n. 0 = no cap (matches Corr2Cause n<=6 behaviour). "
+                         "For n>=10, set to e.g. 4 to avoid 16K-token premises.")
     args = ap.parse_args()
 
     instances: list[dict] = []
@@ -327,7 +345,7 @@ def main() -> None:
         print(f"[gen] loaded {len(dags)} DAG(s) from graphml:{args.graphml_path} "
               f"(subgraph_size={args.bn_subgraph_size})")
         for mec_id, dag in enumerate(dags):
-            instances.extend(_build_instances(dag, mec_id))
+            instances.extend(_build_instances(dag, mec_id, max_cis_per_pair=args.max_cis_per_pair))
             if (mec_id + 1) % 5 == 0:
                 print(f"[gen] processed {mec_id+1}/{len(dags)} DAGs — "
                       f"{len(instances)} instances")
@@ -337,7 +355,7 @@ def main() -> None:
         print(f"[gen] loaded {len(dags)} DAG(s) from bnlearn:{args.bn_name} "
               f"(subgraph_size={args.bn_subgraph_size})")
         for mec_id, dag in enumerate(dags):
-            instances.extend(_build_instances(dag, mec_id))
+            instances.extend(_build_instances(dag, mec_id, max_cis_per_pair=args.max_cis_per_pair))
             if (mec_id + 1) % 5 == 0:
                 print(f"[gen] processed {mec_id+1}/{len(dags)} DAGs — "
                       f"{len(instances)} instances")
@@ -357,7 +375,7 @@ def main() -> None:
                 continue
             seen_cpdags.add(sig)
             mec_id = len(seen_cpdags) - 1
-            instances.extend(_build_instances(dag, mec_id))
+            instances.extend(_build_instances(dag, mec_id, max_cis_per_pair=args.max_cis_per_pair))
             if mec_id % 25 == 0:
                 print(f"[gen] sampled {mec_id+1}/{args.num_graphs} unique CPDAGs "
                       f"({attempts} attempts) — {len(instances)} instances so far")
