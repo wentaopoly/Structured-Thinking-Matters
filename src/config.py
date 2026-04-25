@@ -77,6 +77,14 @@ class ExperimentConfig:
     # wording). Tests whether F1 depends on the exact phrasing of the PC
     # algorithm or on its reasoning content (REVIEWER_REPORT P1-13).
     paraphrase_prompt: bool = False
+    # Checkpoint batch granularity. 0 = pipeline default (BATCH_SIZE=100).
+    # Set smaller (e.g. 20) when you expect to pause/kill often: less work
+    # is lost on kill at the cost of slightly lower GPU throughput.
+    batch_size: int = 0
+    # Sampling seed forwarded to vllm SamplingParams. Different seeds with
+    # temperature>0 produce different samples; used for multi-seed variance
+    # estimation. -1 means do not pin (vllm default).
+    seed: int = -1
 
     def __post_init__(self):
         if not self.name:

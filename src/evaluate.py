@@ -27,10 +27,14 @@ def extract_answer(text: str) -> int:
     """Extract Yes (1) / No (0) from model output.
 
     Priority:
-    1. Strip <think> blocks (avoids noise from reasoning tokens).
-    2. Match explicit "Answer: Yes/No" marker.
-    3. Check last line for unambiguous Yes/No.
-    4. Fall back to last occurrence of Yes/No in text.
+    1. Strip <think> blocks and trailing tool_call envelopes, then match an
+       explicit "Answer: Yes/No" marker.
+    2. Fallback: scan the WHOLE text (incl. thinking) for the last
+       "Answer: Yes/No" — handles Qwen3.5-9B on CLadder, which often lands
+       its answer inside the <think> block and then emits a spurious
+       trailing tool_call envelope.
+    3. Check last line of the cleaned region.
+    4. Fall back to last occurrence of Yes/No in cleaned region.
     """
     if not text or not isinstance(text, str):
         return 0
@@ -39,16 +43,29 @@ def extract_answer(text: str) -> int:
     cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
     # Handle orphan </think> (thinking content leaked without opening tag)
     cleaned = re.sub(r"^.*?</think>", "", cleaned, flags=re.DOTALL)
+    # Strip any trailing tool_call envelopes — 9B CLadder sometimes emits an
+    # extra CausalScenario call after the thinking block, which otherwise
+    # becomes the "last line" and swallows the real answer.
+    cleaned = re.sub(r"<tool_call>.*?</tool_call>", "", cleaned, flags=re.DOTALL)
     cleaned = cleaned.strip()
+
+    # Priority 1: explicit "Answer: Yes/No" in the cleaned (non-think) region
+    if cleaned:
+        matches = list(re.finditer(r"Answer:\s*(Yes|No)\b", cleaned, re.IGNORECASE))
+        if matches:
+            return 1 if matches[-1].group(1).lower() == "yes" else 0
+
+    # Priority 2: recover "Answer: Yes/No" from the raw text (e.g. stuck
+    # inside a <think> block). Use the LAST occurrence so self-corrections
+    # are honoured.
+    matches_raw = list(re.finditer(r"Answer:\s*(Yes|No)\b", text, re.IGNORECASE))
+    if matches_raw:
+        return 1 if matches_raw[-1].group(1).lower() == "yes" else 0
+
     if not cleaned:
         return 0
 
-    # Priority 1: explicit "Answer: Yes/No" — use LAST occurrence
-    matches = list(re.finditer(r"Answer:\s*(Yes|No)\b", cleaned, re.IGNORECASE))
-    if matches:
-        return 1 if matches[-1].group(1).lower() == "yes" else 0
-
-    # Priority 2: last line
+    # Priority 3: last line of cleaned region
     last_line = cleaned.split("\n")[-1].strip().lower()
     has_yes = bool(re.search(r"\byes\b", last_line))
     has_no = bool(re.search(r"\bno\b", last_line))
@@ -57,7 +74,7 @@ def extract_answer(text: str) -> int:
     if has_no and not has_yes:
         return 0
 
-    # Priority 3: last occurrence in full text
+    # Priority 4: last occurrence of yes/no anywhere in cleaned region
     last_pos = {"yes": -1, "no": -1}
     for m in re.finditer(r"\b(yes|no)\b", cleaned, re.IGNORECASE):
         last_pos[m.group(1).lower()] = m.start()

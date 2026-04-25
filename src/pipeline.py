@@ -11,12 +11,56 @@ within one conversation, enforced by regex-constrained decoding.
 
 import json
 import logging
+import os
+import tempfile
 from pathlib import Path
 from typing import Optional
 
 import pandas as pd
 from datasets import load_dataset
 from vllm import LLM, SamplingParams
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write text atomically: write to tmp in same dir, then os.replace.
+
+    Prevents partial/corrupt files if the process is killed mid-write.
+    Safe to call under ctrl-c / SIGTERM — either the previous file is
+    preserved, or the new one is fully visible.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _atomic_write_json(path: Path, obj, **json_kwargs) -> None:
+    _atomic_write_text(path, json.dumps(obj, **json_kwargs))
+
+
+def _safe_read_json(path: Path) -> Optional[dict]:
+    """Read JSON, returning None if the file is truncated/corrupt.
+
+    Used on resume so a half-written checkpoint from a previous kill
+    is transparently regenerated instead of crashing the pipeline.
+    """
+    try:
+        text = path.read_text()
+        if not text.strip():
+            return None
+        return json.loads(text)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
 
 from .config import ExperimentConfig
 from .evaluate import extract_answer
@@ -48,6 +92,16 @@ from .schema import (
     parse_kg_from_output,
     validate_analysis,
     validate_kg,
+)
+from .cladder import (
+    SYSTEM_CLADDER_BASELINE,
+    SYSTEM_CLADDER_STRUCTURED,
+    TOOLS_CLADDER,
+    build_cladder_regex,
+    load_cladder_rung1,
+    make_cladder_tool_result,
+    parse_scenario_from_output,
+    validate_scenario,
 )
 
 logger = logging.getLogger(__name__)
@@ -134,6 +188,9 @@ class Pipeline:
         self.config = config
         self.out = Path(config.output_dir) / config.name
         self.out.mkdir(parents=True, exist_ok=True)
+        # Allow run-time override of checkpoint granularity.
+        if getattr(config, "batch_size", 0) > 0:
+            self.BATCH_SIZE = config.batch_size
 
         logger.info("Loading %s (tp=%d, tokenizer_mode=%s)",
                     config.model.model_id, config.model.tensor_parallel_size,
@@ -180,6 +237,8 @@ class Pipeline:
                 else:
                     if config.method == "structured_enhanced":
                         self._kg_regex = build_analysis_regex(config.model.enable_thinking)
+                    elif config.method == "structured_cladder":
+                        self._kg_regex = build_cladder_regex(config.model.enable_thinking)
                     else:
                         self._kg_regex = build_kg_regex(config.model.enable_thinking)
                     logger.info("Qwen-style regex built: <think>...</think><tool_call>{...}</tool_call>")
@@ -188,7 +247,11 @@ class Pipeline:
 
     # ── helpers ──────────────────────────────────────
 
-    BATCH_SIZE = 100  # avoid constrained-decoding slowdown on large batches
+    # Per-batch checkpoint granularity. Larger = higher GPU throughput but
+    # more work lost if the process is killed mid-batch (vllm.chat() on a
+    # batch is atomic, so on kill every in-flight sample in the current
+    # batch is regenerated on resume). Override via --batch-size CLI flag.
+    BATCH_SIZE = 100
 
     def _chat_kwargs(self, tools: Optional[list]) -> dict:
         """Build kwargs for llm.chat() that work on both Qwen (HF) and Mistral backends."""
@@ -225,12 +288,14 @@ class Pipeline:
         chat_kwargs = self._chat_kwargs(tools)
 
         # ── detect already-completed samples ──
+        # Empty-or-corrupt files are treated as missing so a half-written
+        # checkpoint from a previous SIGKILL is transparently regenerated.
         cached: dict[int, str] = {}
         todo_idx: list[int] = []
         todo_msgs: list[list[dict]] = []
         for idx, msgs in zip(indices, messages_list):
             fpath = output_dir / f"sample_{idx}{suffix}"
-            if fpath.exists():
+            if fpath.exists() and fpath.stat().st_size > 0:
                 cached[idx] = fpath.read_text()
             else:
                 todo_idx.append(idx)
@@ -243,7 +308,7 @@ class Pipeline:
             logger.info("All samples cached — skipping generation")
             return cached
 
-        # ── generate in batches, write per-batch ──
+        # ── generate in batches, write per-sample atomically ──
         for start in range(0, len(todo_msgs), self.BATCH_SIZE):
             batch_msgs = todo_msgs[start : start + self.BATCH_SIZE]
             batch_idx = todo_idx[start : start + self.BATCH_SIZE]
@@ -253,8 +318,7 @@ class Pipeline:
             for idx, out in zip(batch_idx, outputs):
                 raw = out.outputs[0].text
                 cached[idx] = raw
-                with open(output_dir / f"sample_{idx}{suffix}", "w") as f:
-                    f.write(raw)
+                _atomic_write_text(output_dir / f"sample_{idx}{suffix}", raw)
 
         return cached
 
@@ -264,12 +328,56 @@ class Pipeline:
             temperature=self.config.model.temperature,
             top_p=self.config.model.top_p,
         )
+        # Optional sampling seed for multi-seed variance experiments.
+        if getattr(self.config, "seed", -1) >= 0:
+            kwargs["seed"] = self.config.seed
         if use_kg_regex and self._kg_regex:
             from vllm.sampling_params import StructuredOutputsParams
             kwargs["structured_outputs"] = StructuredOutputsParams(regex=self._kg_regex)
         return SamplingParams(**kwargs)
 
     def load_data(self) -> pd.DataFrame:
+        # CLadder rung-1 path: trigger with --dataset cladder-rung1 [--dataset-path <dir_or_ids_json>].
+        # The dataset is a JSON pair (questions + meta-models) that needs joining,
+        # unlike Corr2Cause which fits the generic CSV/HF schema.
+        # If --dataset-path points at a .json file, treat it as a list of
+        # question_ids to subset (useful for smoke tests / stratified splits).
+        if self.config.dataset_name.startswith("cladder"):
+            data_dir = "./datasets/cladder/"
+            question_ids = None
+            dp = self.config.dataset_path
+            if dp.endswith(".json"):
+                import json as _json
+                question_ids = _json.loads(Path(dp).read_text())
+            elif dp:
+                data_dir = dp
+            # Variant + rung come from the dataset name suffix, e.g.
+            #   cladder-rung1               -> rung 1, balanced (default)
+            #   cladder-rung1-anticommonsense -> rung 1, anticommonsense variant
+            #   cladder-rung2               -> rung 2, balanced
+            #   cladder-rung2-anticommonsense -> rung 2, anticommonsense
+            variant = "balanced"
+            rung = 1
+            name = self.config.dataset_name
+            parts = name.split("-")
+            # parts[0] = "cladder"
+            for p in parts[1:]:
+                if p.startswith("rung") and p[4:].isdigit():
+                    rung = int(p[4:])
+                elif p in ("anticommonsense", "commonsense", "nonsense",
+                           "hard", "easy", "aggregate", "balanced"):
+                    variant = p
+            df = load_cladder_rung1(data_dir, question_ids=question_ids,
+                                     variant=variant, rung=rung)
+            # `input` is the pre-joined user prompt body; pipeline code uses
+            # `question` for the turn-1/turn-2 user message.
+            df = df.rename(columns={"input": "question"})
+            logger.info("Loaded %d CLadder rung-1 samples from %s "
+                        "(query types: %s)",
+                        len(df), data_dir,
+                        df["query_type"].value_counts().to_dict())
+            return df[["question", "label", "num_variables",
+                       "query_type", "graph_id", "difficulty"]]
         if self.config.dataset_path:
             # Load from local CSV (e.g. refactorization / paraphrasing OOD test)
             import re as _re
@@ -316,6 +424,10 @@ class Pipeline:
             predictions = self._run_baseline_enhanced(questions)
         elif self.config.method in ("structured", "structured_enhanced"):
             predictions = self._run_structured(questions)
+        elif self.config.method == "baseline_cladder":
+            predictions = self._run_baseline_cladder(questions)
+        elif self.config.method == "structured_cladder":
+            predictions = self._run_structured_cladder(questions)
         else:
             raise ValueError(f"Unknown method: {self.config.method}")
 
@@ -324,8 +436,7 @@ class Pipeline:
             "labels": labels,
             "num_variables": df["num_variables"].tolist(),
         }
-        with open(self.out / "results.json", "w") as f:
-            json.dump(results, f, indent=2)
+        _atomic_write_json(self.out / "results.json", results, indent=2)
 
         # Save experiment metadata for reproducibility
         from dataclasses import asdict
@@ -337,8 +448,7 @@ class Pipeline:
             "constrained_decoding": self.config.constrained_decoding,
             "n_samples": len(questions),
         }
-        with open(self.out / "metadata.json", "w") as f:
-            json.dump(metadata, f, indent=2)
+        _atomic_write_json(self.out / "metadata.json", metadata, indent=2)
 
         logger.info("Results saved to %s", self.out)
         return results
@@ -378,11 +488,15 @@ class Pipeline:
         kg_dir = self.out / "kg_generation"
         kg_dir.mkdir(parents=True, exist_ok=True)
 
-        # Detect already-completed Turn 1 samples
+        # Detect already-completed Turn 1 samples. A file that's missing,
+        # empty, or truncated (corrupt from an earlier SIGKILL) is treated
+        # as not-yet-done so it gets regenerated on this resume.
         initial_messages: list[list[dict]] = []
         todo_kg_idx: list[int] = []
         for i, (premise, hypothesis) in enumerate(parsed):
-            if (kg_dir / f"sample_{i}.json").exists():
+            fpath = kg_dir / f"sample_{i}.json"
+            if fpath.exists() and fpath.stat().st_size > 0 \
+               and _safe_read_json(fpath) is not None:
                 continue
             todo_kg_idx.append(i)
             initial_messages.append([
@@ -411,15 +525,18 @@ class Pipeline:
                     else:
                         result = parse_kg_from_output(raw)
                         valid = result is not None and validate_kg(result)
-                    with open(kg_dir / f"sample_{idx}.json", "w") as f:
-                        json.dump({"raw": raw, "parsed": result, "valid": valid},
-                                  f, indent=2, ensure_ascii=False)
+                    _atomic_write_json(
+                        kg_dir / f"sample_{idx}.json",
+                        {"raw": raw, "parsed": result, "valid": valid},
+                        indent=2, ensure_ascii=False,
+                    )
 
-        # Load all KG results from disk (cached + newly generated)
+        # Load all KG results from disk (cached + newly generated). Corrupt
+        # or missing checkpoints are treated as invalid (regenerate next run).
         kgs: list[Optional[dict]] = []
         for i in range(len(questions)):
-            d = json.load(open(kg_dir / f"sample_{i}.json"))
-            kgs.append(d["parsed"] if d["valid"] else None)
+            d = _safe_read_json(kg_dir / f"sample_{i}.json")
+            kgs.append(d["parsed"] if (d and d.get("valid")) else None)
 
         valid_n = sum(1 for kg in kgs if kg is not None)
         logger.info("Analysis: %d/%d valid (%.1f%%)", valid_n, len(kgs), 100 * valid_n / len(kgs))
@@ -579,6 +696,145 @@ class Pipeline:
         for i in range(len(questions)):
             predictions.append(extract_answer(raw_map[i]))
         return predictions
+
+    # ── CLadder rung-1 ────────────────────────────────────
+
+    def _run_baseline_cladder(self, questions: list[str]) -> list[int]:
+        """Direct prompting on CLadder rung-1 (no structured intermediate)."""
+        logger.info("CLadder baseline: direct prompting (%d samples)…", len(questions))
+        messages_list = [
+            [
+                {"role": "system", "content": SYSTEM_CLADDER_BASELINE},
+                # For CLadder, `question` is already the fully-joined user
+                # prompt body (background + given_info + question).
+                {"role": "user", "content": q},
+            ]
+            for q in questions
+        ]
+        ans_dir = self.out / "final_answers"
+        raw_map = self._batched_chat_with_checkpoint(
+            messages_list,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_answer),
+            output_dir=ans_dir,
+        )
+        return [extract_answer(raw_map[i]) for i in range(len(questions))]
+
+    def _run_structured_cladder(self, questions: list[str]) -> list[int]:
+        """Two-turn CLadder pipeline with CausalScenario tool call."""
+        sys_prompt = SYSTEM_CLADDER_STRUCTURED
+        tools = TOOLS_CLADDER
+        tool_name = "CausalScenario"
+
+        logger.info("CLadder structured: generating scenarios "
+                    "(%d samples, constrained=%s)…",
+                    len(questions), self._kg_regex is not None)
+
+        scen_dir = self.out / "kg_generation"
+        scen_dir.mkdir(parents=True, exist_ok=True)
+
+        # --- Turn 1: CausalScenario extraction with checkpoint ---
+        # Corrupt / empty files (e.g. from a mid-write SIGKILL) are treated
+        # as missing so they get regenerated on resume.
+        initial_messages: list[list[dict]] = []
+        todo_idx: list[int] = []
+        for i, q in enumerate(questions):
+            fpath = scen_dir / f"sample_{i}.json"
+            if fpath.exists() and fpath.stat().st_size > 0 \
+               and _safe_read_json(fpath) is not None:
+                continue
+            todo_idx.append(i)
+            initial_messages.append([
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": q},
+            ])
+
+        if len(todo_idx) < len(questions):
+            logger.info("Turn 1 checkpoint: %d/%d already complete, %d remaining",
+                        len(questions) - len(todo_idx), len(questions), len(todo_idx))
+
+        if todo_idx:
+            kg_params = self._make_params(self.config.max_tokens_kg, use_kg_regex=True)
+            chat_kwargs = self._chat_kwargs(tools)
+            for start in range(0, len(initial_messages), self.BATCH_SIZE):
+                batch_msgs = initial_messages[start : start + self.BATCH_SIZE]
+                batch_idx = todo_idx[start : start + self.BATCH_SIZE]
+                logger.info("Generating batch %d–%d / %d",
+                            batch_idx[0] + 1, batch_idx[-1] + 1, len(questions))
+                outputs = self.llm.chat(batch_msgs, sampling_params=kg_params,
+                                         **chat_kwargs)
+                for idx, out in zip(batch_idx, outputs):
+                    raw = out.outputs[0].text
+                    result = parse_scenario_from_output(raw)
+                    valid = result is not None and validate_scenario(result)
+                    _atomic_write_json(
+                        scen_dir / f"sample_{idx}.json",
+                        {"raw": raw, "parsed": result, "valid": valid},
+                        indent=2, ensure_ascii=False,
+                    )
+
+        scenarios: list[Optional[dict]] = []
+        for i in range(len(questions)):
+            d = _safe_read_json(scen_dir / f"sample_{i}.json")
+            scenarios.append(d["parsed"] if (d and d.get("valid")) else None)
+        valid_n = sum(1 for s in scenarios if s is not None)
+        logger.info("Scenarios: %d/%d valid (%.1f%%)",
+                    valid_n, len(scenarios), 100 * valid_n / len(scenarios))
+
+        # --- Turn 2: consume scenario → answer ---
+        cont_messages: list[list[dict]] = []
+        fallback_count = 0
+        for i, (q, scen) in enumerate(zip(questions, scenarios)):
+            if scen:
+                tc_id = f"call{i:05d}"
+                msgs = [
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": q},
+                    {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [{
+                            "id": tc_id,
+                            "type": "function",
+                            "function": {
+                                "name": tool_name,
+                                "arguments": json.dumps(scen),
+                            },
+                        }],
+                    },
+                    {
+                        "role": "tool",
+                        "name": tool_name,
+                        "tool_call_id": tc_id,
+                        "content": make_cladder_tool_result(scen),
+                    },
+                ]
+            else:
+                # Fallback to a clean baseline CLadder prompt (no tool noise).
+                fallback_count += 1
+                msgs = [
+                    {"role": "system", "content": SYSTEM_CLADDER_BASELINE},
+                    {"role": "user", "content": q},
+                ]
+            cont_messages.append(msgs)
+
+        if fallback_count:
+            logger.info("Fallback to CLadder baseline for %d/%d failed scenarios",
+                        fallback_count, len(scenarios))
+
+        ans_params = self._make_params(self.config.max_tokens_answer)
+        ans_dir = self.out / "final_answers"
+        # Turn 2: do NOT advertise the CausalScenario tool again. With the
+        # tool still visible, Qwen3.5-9B reflexively emits another
+        # CausalScenario call after its thinking block, truncating the
+        # textual answer. Removing tools fixes the recall drop on 9B.
+        raw_map = self._batched_chat_with_checkpoint(
+            cont_messages,
+            indices=list(range(len(questions))),
+            params=ans_params,
+            output_dir=ans_dir,
+        )
+        return [extract_answer(raw_map[i]) for i in range(len(questions))]
 
     def _run_baseline(self, questions: list[str]) -> list[int]:
         logger.info("Baseline: direct prompting (%d samples)…", len(questions))

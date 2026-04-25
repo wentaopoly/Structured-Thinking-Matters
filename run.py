@@ -65,6 +65,8 @@ def _run_vllm(args) -> str:
         baseline_prompt_variant=args.baseline_prompt_variant,
         neutral_prompt=args.neutral_prompt,
         paraphrase_prompt=args.paraphrase_prompt,
+        batch_size=args.batch_size,
+        seed=args.seed,
     )
     pipeline = Pipeline(config)
     pipeline.run()
@@ -125,7 +127,8 @@ def main():
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument(
         "--method",
-        choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced"],
+        choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced",
+                 "baseline_cladder", "structured_cladder"],
         default="structured_enhanced",
     )
     parser.add_argument("--name", default="", help="Experiment name (auto-generated if empty)")
@@ -143,6 +146,15 @@ def main():
                         help="Max tokens for KG/analysis generation (first turn)")
     parser.add_argument("--max-tokens-answer", type=int, default=16384,
                         help="Max tokens for final answer (second turn)")
+    parser.add_argument("--batch-size", type=int, default=0,
+                        help="Checkpoint/batch size. 0 = default (100). Smaller "
+                             "= less work lost on mid-run kill, slightly lower "
+                             "throughput. Atomic per-sample writes make resume "
+                             "safe at any granularity.")
+    parser.add_argument("--seed", type=int, default=-1,
+                        help="Sampling seed forwarded to vllm SamplingParams. "
+                             "-1 = unspecified. Use with the same --name pattern "
+                             "but different seed values for multi-seed runs.")
 
     # ── vllm-only ────────────────────────────────────────────
     parser.add_argument("--tp", type=int, default=2,
