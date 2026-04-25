@@ -63,20 +63,19 @@ run_exp corr2cause-asia-27b-structured     Qwen/Qwen3.5-27B structured_enhanced 
 # We add seeds 1 and 2 to all four, on a 500-sample subset for 27B
 # (max_samples 500) and full set for 9B (faster).
 
-for seed in 1 2; do
+# Seed values follow the recent NLP/LLM convention (e.g. arXiv 2503.07329
+# "Assessing the Macro and Micro Effects of Random Seeds on Fine-Tuning
+# Large Language Models" uses 42/52/62/72/82). 42 is the conventional
+# primary seed; 52 and 62 give two more independent samples for variance.
+for seed in 42 52 62; do
   run_exp "qwen9b-baseline-seed${seed}"   Qwen/Qwen3.5-9B  baseline_enhanced  "--seed ${seed}"
   run_exp "qwen9b-structured-seed${seed}" Qwen/Qwen3.5-9B  structured_enhanced "--max-tokens-kg 12288 --seed ${seed}"
 done
 
-for seed in 1 2; do
+for seed in 42 52 62; do
   run_exp "qwen27b-baseline-seed${seed}"   Qwen/Qwen3.5-27B baseline_enhanced  "--max-samples 500 --seed ${seed}"
   run_exp "qwen27b-structured-seed${seed}" Qwen/Qwen3.5-27B structured_enhanced "--max-samples 500 --max-tokens-kg 12288 --seed ${seed}"
 done
-
-# Also run 27B seed=0 on the same 500-subset so all three seeds are
-# directly comparable on identical samples.
-run_exp "qwen27b-baseline-seed0-500"   Qwen/Qwen3.5-27B baseline_enhanced  "--max-samples 500 --seed 0"
-run_exp "qwen27b-structured-seed0-500" Qwen/Qwen3.5-27B structured_enhanced "--max-samples 500 --max-tokens-kg 12288 --seed 0"
 
 # ──────── PHASE C: expand 9B pilots to 500 samples ────────
 
