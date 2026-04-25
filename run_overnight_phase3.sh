@@ -61,6 +61,29 @@ run_exp corr2cause-asia-27b-baseline       Qwen/Qwen3.5-27B baseline_enhanced \
 run_exp corr2cause-asia-27b-structured     Qwen/Qwen3.5-27B structured_enhanced \
         "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv --max-tokens-kg 12288"
 
+# ──────── PHASE A-bis: NovoGraphs (post-2022 expert DAGs) ────────
+# Three real-world causal graphs from anonymous.4open.science/r/novographs-5005,
+# the dataset accompanying arXiv 2510.16530 ("Realizing LLMs' Causal Potential
+# Requires Science-Grounded, Novel Benchmarks", Srivastava et al. 2025).
+# These are post-LLM-training-cutoff expert-curated DAGs from real scientific
+# publications (Alzheimer's: Abdulaal 2024; COVID-19: Mascaro 2023). Variable
+# names are remapped A-Z by generate.py to defeat any residual memorisation.
+# Single-seed initial pass on 9B and 27B; multi-seed deferred to a later
+# phase if the gap warrants it.
+
+for spec in \
+  "nv-alzheimers      datasets/corr2cause_extended/nv_alzheimers_pilot.csv" \
+  "nv-covid19-small   datasets/corr2cause_extended/nv_covid19_small_pilot.csv" \
+  "nv-covid19-large7  datasets/corr2cause_extended/nv_covid19_large_pilot.csv"
+do
+  set -- $spec
+  tag=$1; csv=$2
+  run_exp "corr2cause-${tag}-9b-baseline"      Qwen/Qwen3.5-9B  baseline_enhanced  "--dataset-path $csv"
+  run_exp "corr2cause-${tag}-9b-structured"    Qwen/Qwen3.5-9B  structured_enhanced "--dataset-path $csv --max-tokens-kg 12288"
+  run_exp "corr2cause-${tag}-27b-baseline"     Qwen/Qwen3.5-27B baseline_enhanced  "--dataset-path $csv"
+  run_exp "corr2cause-${tag}-27b-structured"   Qwen/Qwen3.5-27B structured_enhanced "--dataset-path $csv --max-tokens-kg 12288"
+done
+
 # ──────── PHASE C (revised): 27B multi-seed on the new pilots ────────
 # Original Phase C (9B 500-sample expansion) was dropped — tightening the
 # 9B CI by adding 200 samples is lower-value than putting variance bars

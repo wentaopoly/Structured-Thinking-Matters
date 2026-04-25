@@ -209,6 +209,48 @@ def _build_instances(dag: cd.DAG, mec_id: int) -> list[dict]:
 
 # ───────────────────────────── Main ───────────────────────────
 
+def _from_graphml(path: str, subgraph_size: int = 0,
+                   num_subgraphs: int = 1, seed: int = 0) -> list[cd.DAG]:
+    """Load a DAG from a GraphML file (e.g. NovoGraphs Alzheimer / COVID-19).
+
+    Variables are renumbered 1..k so that the surface form is A, B, C, ...
+    (defeats name-based memorisation of the source DAG).
+    """
+    rng = random.Random(seed)
+    g = nx.read_graphml(path)
+    if not nx.is_directed_acyclic_graph(g):
+        raise ValueError(f"{path} is not a DAG")
+    nodes = list(g.nodes())
+    name2id = {n: i + 1 for i, n in enumerate(nodes)}
+    full_arcs = [(name2id[u], name2id[v]) for u, v in g.edges()]
+    if subgraph_size <= 0 or subgraph_size >= len(nodes):
+        return [cd.DAG(nodes=set(name2id.values()), arcs=set(full_arcs))]
+    # Subgraph sampling for large graphs (e.g. covid19-large 63-node)
+    g_un = nx.Graph()
+    g_un.add_nodes_from(name2id.values())
+    g_un.add_edges_from(full_arcs)
+    out: list[cd.DAG] = []
+    seen: set[tuple] = set()
+    attempts = 0
+    while len(out) < num_subgraphs and attempts < 50 * num_subgraphs:
+        attempts += 1
+        root = rng.choice(list(g_un.nodes))
+        bfs = list(nx.bfs_tree(g_un, root).nodes())[:subgraph_size]
+        if len(bfs) < subgraph_size:
+            continue
+        node_set = set(bfs)
+        sub_arcs = [(u, v) for u, v in full_arcs if u in node_set and v in node_set]
+        remap = {old: i + 1 for i, old in enumerate(sorted(node_set))}
+        sub_arcs_remap = sorted([(remap[u], remap[v]) for u, v in sub_arcs])
+        sig = tuple(sub_arcs_remap)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        out.append(cd.DAG(nodes=set(range(1, subgraph_size + 1)),
+                           arcs=set(sub_arcs_remap)))
+    return out
+
+
 def _from_bnlearn(name: str, subgraph_size: int = 0,
                   num_subgraphs: int = 1, seed: int = 0) -> list[cd.DAG]:
     """Load a real BN from bnlearn and return one or more DAGs.
@@ -256,7 +298,9 @@ def _from_bnlearn(name: str, subgraph_size: int = 0,
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["random", "bnlearn"], default="random")
+    ap.add_argument("--mode", choices=["random", "bnlearn", "graphml"], default="random")
+    ap.add_argument("--graphml-path", type=str, default="",
+                    help="graphml mode: path to a .graphml DAG file")
     ap.add_argument("--n", type=int, default=0,
                     help="Random mode: number of nodes per DAG")
     ap.add_argument("--num-graphs", type=int, default=200,
@@ -275,7 +319,19 @@ def main() -> None:
 
     instances: list[dict] = []
 
-    if args.mode == "bnlearn":
+    if args.mode == "graphml":
+        if not args.graphml_path:
+            raise SystemExit("--graphml-path required for graphml mode")
+        dags = _from_graphml(args.graphml_path, args.bn_subgraph_size,
+                              args.bn_num_subgraphs, args.seed)
+        print(f"[gen] loaded {len(dags)} DAG(s) from graphml:{args.graphml_path} "
+              f"(subgraph_size={args.bn_subgraph_size})")
+        for mec_id, dag in enumerate(dags):
+            instances.extend(_build_instances(dag, mec_id))
+            if (mec_id + 1) % 5 == 0:
+                print(f"[gen] processed {mec_id+1}/{len(dags)} DAGs — "
+                      f"{len(instances)} instances")
+    elif args.mode == "bnlearn":
         dags = _from_bnlearn(args.bn_name, args.bn_subgraph_size,
                               args.bn_num_subgraphs, args.seed)
         print(f"[gen] loaded {len(dags)} DAG(s) from bnlearn:{args.bn_name} "
