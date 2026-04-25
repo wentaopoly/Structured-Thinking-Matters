@@ -38,7 +38,7 @@ run_exp() {
     --max-tokens-answer 8192 \
     --tp 2 \
     --gpu-util 0.88 \
-    --max-model-len 49152 \
+    --max-model-len 32768 \
     $extra \
     2>&1 | tee "experiments/${name}.log"
   echo "[$(date -Is)] finished $name"
@@ -49,17 +49,17 @@ run_exp() {
 run_exp corr2cause-n7-27b-baseline       Qwen/Qwen3.5-27B baseline_enhanced \
         "--dataset-path datasets/corr2cause_extended/n7_pilot300.csv"
 run_exp corr2cause-n7-27b-structured     Qwen/Qwen3.5-27B structured_enhanced \
-        "--dataset-path datasets/corr2cause_extended/n7_pilot300.csv --max-tokens-kg 40960"
+        "--dataset-path datasets/corr2cause_extended/n7_pilot300.csv --max-tokens-kg 20480"
 
 run_exp corr2cause-alarm-n7-27b-baseline       Qwen/Qwen3.5-27B baseline_enhanced \
         "--dataset-path datasets/corr2cause_extended/alarm_n7_pilot.csv"
 run_exp corr2cause-alarm-n7-27b-structured     Qwen/Qwen3.5-27B structured_enhanced \
-        "--dataset-path datasets/corr2cause_extended/alarm_n7_pilot.csv --max-tokens-kg 40960"
+        "--dataset-path datasets/corr2cause_extended/alarm_n7_pilot.csv --max-tokens-kg 20480"
 
 run_exp corr2cause-asia-27b-baseline       Qwen/Qwen3.5-27B baseline_enhanced \
         "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv"
 run_exp corr2cause-asia-27b-structured     Qwen/Qwen3.5-27B structured_enhanced \
-        "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv --max-tokens-kg 40960"
+        "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv --max-tokens-kg 20480"
 
 # ──────── PHASE A-bis: NovoGraphs (post-2022 expert DAGs) ────────
 # Three real-world causal graphs from anonymous.4open.science/r/novographs-5005,
@@ -79,9 +79,9 @@ do
   set -- $spec
   tag=$1; csv=$2
   run_exp "corr2cause-${tag}-9b-baseline"      Qwen/Qwen3.5-9B  baseline_enhanced  "--dataset-path $csv"
-  run_exp "corr2cause-${tag}-9b-structured"    Qwen/Qwen3.5-9B  structured_enhanced "--dataset-path $csv --max-tokens-kg 40960"
+  run_exp "corr2cause-${tag}-9b-structured"    Qwen/Qwen3.5-9B  structured_enhanced "--dataset-path $csv --max-tokens-kg 20480"
   run_exp "corr2cause-${tag}-27b-baseline"     Qwen/Qwen3.5-27B baseline_enhanced  "--dataset-path $csv"
-  run_exp "corr2cause-${tag}-27b-structured"   Qwen/Qwen3.5-27B structured_enhanced "--dataset-path $csv --max-tokens-kg 40960"
+  run_exp "corr2cause-${tag}-27b-structured"   Qwen/Qwen3.5-27B structured_enhanced "--dataset-path $csv --max-tokens-kg 20480"
 done
 
 # ──────── PHASE C (revised): 27B multi-seed on the new pilots ────────
@@ -96,21 +96,21 @@ for seed in 42 52 62; do
   run_exp "corr2cause-n7-27b-baseline-seed${seed}"   Qwen/Qwen3.5-27B baseline_enhanced \
           "--dataset-path datasets/corr2cause_extended/n7_pilot300.csv --seed ${seed}"
   run_exp "corr2cause-n7-27b-structured-seed${seed}" Qwen/Qwen3.5-27B structured_enhanced \
-          "--dataset-path datasets/corr2cause_extended/n7_pilot300.csv --max-tokens-kg 40960 --seed ${seed}"
+          "--dataset-path datasets/corr2cause_extended/n7_pilot300.csv --max-tokens-kg 20480 --seed ${seed}"
 done
 
 for seed in 42 52 62; do
   run_exp "corr2cause-alarm-n7-27b-baseline-seed${seed}"   Qwen/Qwen3.5-27B baseline_enhanced \
           "--dataset-path datasets/corr2cause_extended/alarm_n7_pilot.csv --seed ${seed}"
   run_exp "corr2cause-alarm-n7-27b-structured-seed${seed}" Qwen/Qwen3.5-27B structured_enhanced \
-          "--dataset-path datasets/corr2cause_extended/alarm_n7_pilot.csv --max-tokens-kg 40960 --seed ${seed}"
+          "--dataset-path datasets/corr2cause_extended/alarm_n7_pilot.csv --max-tokens-kg 20480 --seed ${seed}"
 done
 
 for seed in 42 52 62; do
   run_exp "corr2cause-asia-27b-baseline-seed${seed}"   Qwen/Qwen3.5-27B baseline_enhanced \
           "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv --seed ${seed}"
   run_exp "corr2cause-asia-27b-structured-seed${seed}" Qwen/Qwen3.5-27B structured_enhanced \
-          "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv --max-tokens-kg 40960 --seed ${seed}"
+          "--dataset-path datasets/corr2cause_extended/asia_pilot_full.csv --max-tokens-kg 20480 --seed ${seed}"
 done
 
 # ──────── PHASE B: multi-seed (1, 2) on full Corr2Cause test ────────
@@ -128,12 +128,12 @@ done
 # primary seed; 52 and 62 give two more independent samples for variance.
 for seed in 42 52 62; do
   run_exp "qwen9b-baseline-seed${seed}"   Qwen/Qwen3.5-9B  baseline_enhanced  "--seed ${seed}"
-  run_exp "qwen9b-structured-seed${seed}" Qwen/Qwen3.5-9B  structured_enhanced "--max-tokens-kg 40960 --seed ${seed}"
+  run_exp "qwen9b-structured-seed${seed}" Qwen/Qwen3.5-9B  structured_enhanced "--max-tokens-kg 20480 --seed ${seed}"
 done
 
 for seed in 42 52 62; do
   run_exp "qwen27b-baseline-seed${seed}"   Qwen/Qwen3.5-27B baseline_enhanced  "--max-samples 500 --seed ${seed}"
-  run_exp "qwen27b-structured-seed${seed}" Qwen/Qwen3.5-27B structured_enhanced "--max-samples 500 --max-tokens-kg 40960 --seed ${seed}"
+  run_exp "qwen27b-structured-seed${seed}" Qwen/Qwen3.5-27B structured_enhanced "--max-samples 500 --max-tokens-kg 20480 --seed ${seed}"
 done
 
 echo "[$(date -Is)] phase3 chain complete"
