@@ -309,3 +309,36 @@ paraphrase 一版 `SYSTEM_STRUCTURED_V2`，在 `src/prompts.py` 新增 `SYSTEM_S
 4. **P0-3（干净 --PC-prompt 消融）** 需要少量代码改动，优先级 4
 5. P0-5 / P0-6（文档与文献）这些不用服务器，本机做
 6. 余下按 P1 顺序排队
+
+---
+
+## 7. 下一步待办（2026-04-27 增补）
+
+### T1. Qwen3.6-27B 重跑 + 参数敏感性
+- **目标模型**：将主实验从 Qwen3.5-27B 升级到 Qwen3.6-27B，复跑 ID（`baseline-enhanced` + `structured-v2`）和 OOD 两条线，确认 +13pp 主结果在新一代模型上仍成立。
+- **参数敏感性扫描**（优先级：**temperature > seed**）：
+  - **第一步**：固定 seed（建议沿用现有 seed），扫 temperature。建议网格：`{0.0, 0.3, 0.7, 1.0}`（或先 `{0.0, 0.7}` 两点摸方向，再加密）。每个温度跑 baseline 和 structured 两个 condition，对比 F1/Recall。
+  - **第二步**：固定一个最优 temperature，扫 seed（≥3 个 seed），算均值 ± std，回填进主表作为稳健性证据。
+  - 跑前先做相关检索：confirm 当前 `pipeline_api.py` / `pipeline.py` 是否已经把 temperature 透传到 vLLM/Transformers 后端，以及 seed 是否真的固定到 sampler（不只是 `random.seed`）。
+- **产物**：`experiments/qwen36-{baseline,structured}-temp{T}-seed{S}/` 一组目录 + 一张温度-F1 折线图，放进 `analysis/`。
+- **写作影响**：放进 §Ablations 或新加 §Sensitivity，回应 "结果是否对采样参数敏感" 这类常见审稿质疑。
+
+### T2. 失败案例分析（Qwen3.6 + GPT-5.4-mini）
+- 在 T1 跑完后，针对 Qwen3.6-27B 和 GPT-5.4-mini 各自的 structured-condition 失败样本（FN + FP）做归因。
+- 复用 `analysis/failure_modes.json` 的分类 schema（当前 13/8/6/5 of 32），但样本量扩到 ≥100，避免 §Contributions 里 "errors are localisable" 的 over-claim（见 L282）。
+- 对比维度：两个模型的失败是否分布在**相同的失败模式**上？如果分布显著不同，说明失败是模型相关而非方法相关，写作时需要拆开陈述。
+- 产物：`analysis/failure_modes_qwen36.json`、`analysis/failure_modes_gpt54mini.json`、对比表 + 一两个代表性 case study（含 CPDAG 截图）放进 §Failure Analysis。
+
+### T3. 摘要 + Introduction 改写
+- **Abstract**：当前形式不符合常见 NeurIPS 摘要范式（背景→问题→方法→结果→意义）。重写为标准五段式，并合入 L278 已经记下的措辞修正（"same PC-algorithm system prompt" → "matched reasoning content, different surface wording"）。
+- **Introduction**：当前切入过快、过短，审稿人来不及建立动机。扩写方向：
+  1. 先用 1 段铺 LLM 推理 / causal reasoning 现状与瓶颈；
+  2. 第 2 段点出 "free CoT vs structured intermediate representation" 这条线的已有工作和 gap；
+  3. 第 3 段再落到本文的 structured thinking + CPDAG tool 设计；
+  4. 第 4 段列 contributions（与 §Contributions 保持一致，同步降一句 "errors are localisable" 的强度）。
+- 不需要服务器，纯本机改 `structured-thinking-neurips2026/neurips_2026.tex`，建议在 T1/T2 数字回填前先把骨架写好。
+
+### 推荐执行顺序
+1. T1 第一步（固定 seed 扫 temperature）—— 服务器跑，本机推进 T3 摘要/intro 骨架。
+2. T1 第二步（多 seed 复现）+ T2 失败分析 —— 可并行，T2 需要等 T1 第一步的 structured 跑完拿到失败样本。
+3. T3 数字回填 + 终稿打磨。
