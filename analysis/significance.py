@@ -106,6 +106,9 @@ def main() -> None:
         ("baseline-enhanced-full",              "structured-v2-full"),
         ("baseline-enhanced-full",              "baseline-struct-prompt-qwen27b-full"),
         ("baseline-struct-prompt-qwen27b-full", "structured-v2-full"),
+        # Generic two-turn free-text control (no PC/CPDAG scaffold)
+        ("baseline-enhanced-full",              "qwen35-baseline-two-turn-free-full"),
+        ("qwen35-baseline-two-turn-free-full",  "structured-v2-full"),
         # Probe grounding tests
         ("structured-v2-full",                  "probe-no-premise-full-qwen27b"),
         ("structured-v2-full",                  "probe-scrambled-full-qwen27b"),
@@ -116,6 +119,10 @@ def main() -> None:
         ("structured-v2-full",                  "probe-scrambled-vstruct-qwen27b"),
         ("structured-v2-full",                  "probe-scrambled-skeleton-qwen27b"),
         ("structured-v2-full",                  "probe-scrambled-directed-qwen27b"),
+        # Qwen3.6 two-turn/direct controls
+        ("qwen36-baseline-full-aligned",        "qwen36-baseline-struct-prompt-full"),
+        ("qwen36-baseline-full-aligned",        "qwen36-baseline-two-turn-full"),
+        ("qwen36-baseline-two-turn-full",       "qwen36-structured-full-aligned-stopfix"),
     ]
 
     results = []

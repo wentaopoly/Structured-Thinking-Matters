@@ -51,7 +51,12 @@ class ExperimentConfig:
     dataset_name: str = "causal-nlp/corr2cause"
     dataset_path: str = ""  # if set, load from local CSV instead of HF Hub
     split: str = "test"
-    method: str = "structured_enhanced"  # "baseline", "baseline_enhanced", "structured", or "structured_enhanced"
+    # "baseline_two_turn" is an algorithm-aware no-tool baseline: free-form
+    # causal/CPDAG analysis in Turn 1, final Yes/No in Turn 2.
+    # "baseline_two_turn_free" is the generic two-turn control: free-text
+    # reasoning in Turn 1, final Yes/No in Turn 2, with no explicit PC/CPDAG
+    # scaffold.
+    method: str = "structured_enhanced"
     constrained_decoding: bool = True   # regex-constrained KG generation
     output_dir: str = "./experiments/"
     name: str = ""

@@ -136,7 +136,9 @@ def main():
                         help="vllm min_p (Qwen3 thinking-mode recommends 0.0)")
     parser.add_argument(
         "--method",
-        choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced",
+        choices=["baseline", "baseline_enhanced", "baseline_two_turn",
+                 "baseline_two_turn_free",
+                 "structured", "structured_enhanced",
                  "baseline_cladder", "structured_cladder"],
         default="structured_enhanced",
     )

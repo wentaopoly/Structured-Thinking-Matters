@@ -68,11 +68,19 @@ from .prompts import (
     SYSTEM,
     SYSTEM_BASELINE,
     SYSTEM_BASELINE_ENHANCED,
+    SYSTEM_BASELINE_TWO_TURN_ANALYSIS,
+    SYSTEM_BASELINE_TWO_TURN_ANSWER,
+    SYSTEM_BASELINE_TWO_TURN_FREE_ANALYSIS,
+    SYSTEM_BASELINE_TWO_TURN_FREE_ANSWER,
     SYSTEM_STRUCTURED_ENHANCED,
     SYSTEM_STRUCTURED_V2,
     SYSTEM_STRUCTURED_V2_NEUTRAL,
     SYSTEM_STRUCTURED_V2_PARAPHRASE,
     make_baseline_prompt,
+    make_baseline_two_turn_analysis_prompt,
+    make_baseline_two_turn_answer_prompt,
+    make_baseline_two_turn_free_analysis_prompt,
+    make_baseline_two_turn_free_answer_prompt,
     make_tool_result,
     make_tool_result_v2,
     make_tool_result_v2_neutral,
@@ -239,9 +247,10 @@ class Pipeline:
                         self._kg_regex = build_analysis_regex(config.model.enable_thinking)
                     elif config.method == "structured_cladder":
                         self._kg_regex = build_cladder_regex(config.model.enable_thinking)
-                    else:
+                    elif config.method == "structured":
                         self._kg_regex = build_kg_regex(config.model.enable_thinking)
-                    logger.info("Qwen-style regex built: <think>...</think><tool_call>{...}</tool_call>")
+                    if self._kg_regex is not None:
+                        logger.info("Qwen-style regex built: <think>...</think><tool_call>{...}</tool_call>")
             except Exception as e:
                 logger.warning("Constrained decoding unavailable, falling back to free: %s", e)
 
@@ -427,6 +436,10 @@ class Pipeline:
             predictions = self._run_baseline(questions)
         elif self.config.method == "baseline_enhanced":
             predictions = self._run_baseline_enhanced(questions)
+        elif self.config.method == "baseline_two_turn":
+            predictions = self._run_baseline_two_turn(questions)
+        elif self.config.method == "baseline_two_turn_free":
+            predictions = self._run_baseline_two_turn_free(questions)
         elif self.config.method in ("structured", "structured_enhanced"):
             predictions = self._run_structured(questions)
         elif self.config.method == "baseline_cladder":
@@ -469,6 +482,24 @@ class Pipeline:
                 self.config.method in ("structured", "structured_enhanced", "structured_cladder")
                 and not self._is_mistral_tok
                 and self._kg_regex is not None
+            ),
+            "turn1_max_tokens": (
+                self.config.max_tokens_kg
+                if self.config.method in (
+                    "structured", "structured_enhanced", "structured_cladder",
+                    "baseline_two_turn",
+                    "baseline_two_turn_free",
+                )
+                else None
+            ),
+            "turn2_max_tokens": (
+                self.config.max_tokens_answer
+                if self.config.method in (
+                    "structured", "structured_enhanced", "structured_cladder",
+                    "baseline_two_turn",
+                    "baseline_two_turn_free",
+                )
+                else None
             ),
         }
         _atomic_write_json(self.out / "metadata.json", metadata, indent=2)
@@ -686,6 +717,130 @@ class Pipeline:
         for i in range(len(questions)):
             predictions.append(extract_answer(raw_map[i]))
 
+        return predictions
+
+    # ── two-turn baseline: free-form analysis, then answer ───────────
+
+    def _run_baseline_two_turn(self, questions: list[str]) -> list[int]:
+        """Direct two-turn baseline without tools or structured schema.
+
+        Token budgets deliberately mirror structured_enhanced:
+          - Turn 1 free-form analysis uses max_tokens_kg
+          - Turn 2 final answer uses max_tokens_answer
+        """
+        parsed = [_split_question(q) for q in questions]
+        logger.info(
+            "Baseline two-turn: free-form analysis then answer "
+            "(%d samples, turn1 max_tokens=%d, turn2 max_tokens=%d)...",
+            len(questions), self.config.max_tokens_kg, self.config.max_tokens_answer,
+        )
+
+        analysis_messages = []
+        for premise, hypothesis in parsed:
+            analysis_messages.append([
+                {"role": "system", "content": SYSTEM_BASELINE_TWO_TURN_ANALYSIS},
+                {
+                    "role": "user",
+                    "content": make_baseline_two_turn_analysis_prompt(premise, hypothesis),
+                },
+            ])
+
+        analysis_dir = self.out / "baseline_analysis"
+        analysis_map = self._batched_chat_with_checkpoint(
+            analysis_messages,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_kg),
+            output_dir=analysis_dir,
+        )
+
+        answer_messages = []
+        for i, (premise, hypothesis) in enumerate(parsed):
+            answer_messages.append([
+                {"role": "system", "content": SYSTEM_BASELINE_TWO_TURN_ANSWER},
+                {
+                    "role": "user",
+                    "content": make_baseline_two_turn_answer_prompt(
+                        premise,
+                        hypothesis,
+                        analysis_map[i],
+                    ),
+                },
+            ])
+
+        ans_dir = self.out / "final_answers"
+        raw_map = self._batched_chat_with_checkpoint(
+            answer_messages,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_answer),
+            output_dir=ans_dir,
+        )
+
+        predictions = []
+        for i in range(len(questions)):
+            predictions.append(extract_answer(raw_map[i]))
+        return predictions
+
+    def _run_baseline_two_turn_free(self, questions: list[str]) -> list[int]:
+        """Generic two-turn baseline without algorithm-specific scaffolding.
+
+        This controls for extra thinking time and the two-turn interface while
+        avoiding explicit PC/CPDAG/skeleton/v-structure instructions.
+        Token budgets deliberately mirror structured_enhanced:
+          - Turn 1 free-text reasoning uses max_tokens_kg
+          - Turn 2 final answer uses max_tokens_answer
+        """
+        parsed = [_split_question(q) for q in questions]
+        logger.info(
+            "Baseline two-turn free: generic free-text reasoning then answer "
+            "(%d samples, turn1 max_tokens=%d, turn2 max_tokens=%d)...",
+            len(questions), self.config.max_tokens_kg, self.config.max_tokens_answer,
+        )
+
+        reasoning_messages = []
+        for premise, hypothesis in parsed:
+            reasoning_messages.append([
+                {"role": "system", "content": SYSTEM_BASELINE_TWO_TURN_FREE_ANALYSIS},
+                {
+                    "role": "user",
+                    "content": make_baseline_two_turn_free_analysis_prompt(
+                        premise, hypothesis,
+                    ),
+                },
+            ])
+
+        reasoning_dir = self.out / "free_text_reasoning"
+        reasoning_map = self._batched_chat_with_checkpoint(
+            reasoning_messages,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_kg),
+            output_dir=reasoning_dir,
+        )
+
+        answer_messages = []
+        for i, (premise, hypothesis) in enumerate(parsed):
+            answer_messages.append([
+                {"role": "system", "content": SYSTEM_BASELINE_TWO_TURN_FREE_ANSWER},
+                {
+                    "role": "user",
+                    "content": make_baseline_two_turn_free_answer_prompt(
+                        premise,
+                        hypothesis,
+                        reasoning_map[i],
+                    ),
+                },
+            ])
+
+        ans_dir = self.out / "final_answers"
+        raw_map = self._batched_chat_with_checkpoint(
+            answer_messages,
+            indices=list(range(len(questions))),
+            params=self._make_params(self.config.max_tokens_answer),
+            output_dir=ans_dir,
+        )
+
+        predictions = []
+        for i in range(len(questions)):
+            predictions.append(extract_answer(raw_map[i]))
         return predictions
 
     # ── baseline: direct prompting ───────────────────

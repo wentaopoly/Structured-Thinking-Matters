@@ -185,6 +185,111 @@ SYSTEM_STRUCTURED_V2_TURN1 = (
 )
 
 
+# ─────────── Two-turn direct baseline (no tool / no schema) ───────────
+
+_STRUCTURED_V2_NO_TOOL_ALGORITHM = _STRUCTURED_V2_ALGORITHM.replace(
+    "## Step 4: Record your CPDAG using the CausalAnalysis tool\n\n",
+    "## Step 4: Record the CPDAG in prose\n"
+    "- Summarize variables, skeleton edges, non-adjacent pairs and "
+    "separating sets, v-structures, directed edges, and undirected edges "
+    "in plain text. Do not call a tool or emit JSON/schema output.\n\n",
+)
+
+SYSTEM_BASELINE_TWO_TURN_ANALYSIS = (
+    _STRUCTURED_V2_NO_TOOL_ALGORITHM
+    + "This is the first turn of a two-turn direct baseline. Write a "
+      "complete free-form causal analysis only. Do NOT answer the "
+      "hypothesis yet, and do NOT include an 'Answer: Yes' or "
+      "'Answer: No' line. The final answer will be requested in the "
+      "second turn."
+)
+
+SYSTEM_BASELINE_TWO_TURN_ANSWER = (
+    "You are an expert in causal inference and graphical causal models. "
+    "You will receive the original causal problem plus a free-form causal "
+    "analysis produced in a previous turn. Use that analysis as working "
+    "notes, verify it against the premises where needed, and decide "
+    "whether the hypothesis is deducible in all faithful DAGs consistent "
+    "with the stated statistical relations.\n\n"
+    'End your response with exactly "Answer: Yes" or "Answer: No".'
+)
+
+
+SYSTEM_BASELINE_TWO_TURN_FREE_ANALYSIS = (
+    "You are an expert in causal inference. This is the first turn of a "
+    "two-turn direct baseline. Explain your reasoning in free text. Do NOT "
+    "give the final Yes/No answer yet, and do NOT include an 'Answer: Yes' "
+    "or 'Answer: No' line. The final answer will be requested in the "
+    "second turn."
+)
+
+SYSTEM_BASELINE_TWO_TURN_FREE_ANSWER = (
+    "You are an expert in causal inference. You will receive the original "
+    "causal problem plus your previous free-text reasoning. Now answer "
+    "whether the hypothesis can be deduced from the premises.\n\n"
+    'End your response with exactly "Answer: Yes" or "Answer: No".'
+)
+
+
+def make_baseline_two_turn_analysis_prompt(premise: str, hypothesis: str) -> str:
+    return (
+        f"Question: {premise}\n"
+        f"Hypothesis to analyze later: {hypothesis}\n\n"
+        "Write the causal analysis for this hypothesis, including the "
+        "skeleton, separating sets, v-structures/colliders, forced "
+        "directions, remaining undirected edges, and any all-DAG "
+        "case analysis that will be needed. Do not give the final "
+        "Yes/No answer in this turn.\n"
+    )
+
+
+def make_baseline_two_turn_answer_prompt(
+    premise: str,
+    hypothesis: str,
+    analysis: str,
+) -> str:
+    return (
+        "Original problem:\n"
+        f"Question: {premise}\n"
+        f"Can we deduce the following: {hypothesis}? "
+        'Answer "Yes" or "No".\n\n'
+        "Free-form causal analysis from the previous turn:\n"
+        f"{analysis.strip()}\n\n"
+        "Now use the analysis to answer the hypothesis. Do not call any "
+        "tool or emit structured data; respond in plain prose and end "
+        'with exactly "Answer: Yes" or "Answer: No".\n'
+    )
+
+
+def make_baseline_two_turn_free_analysis_prompt(
+    premise: str,
+    hypothesis: str,
+) -> str:
+    return (
+        f"Question: {premise}\n"
+        f"Hypothesis to answer later: {hypothesis}\n\n"
+        "Please explain your reasoning in free text. Do not give the final "
+        "Yes/No answer in this turn.\n"
+    )
+
+
+def make_baseline_two_turn_free_answer_prompt(
+    premise: str,
+    hypothesis: str,
+    reasoning: str,
+) -> str:
+    return (
+        "Original problem:\n"
+        f"Question: {premise}\n"
+        f"Can we deduce the following: {hypothesis}? "
+        'Answer "Yes" or "No".\n\n'
+        "Your previous free-text reasoning:\n"
+        f"{reasoning.strip()}\n\n"
+        "Now, based on your previous reasoning, answer the hypothesis. "
+        'End with exactly "Answer: Yes" or "Answer: No".\n'
+    )
+
+
 def make_tool_result_v2(analysis: dict, dot: str) -> str:
     """Tool result for CausalAnalysis — guides systematic hypothesis evaluation."""
     parts = [
