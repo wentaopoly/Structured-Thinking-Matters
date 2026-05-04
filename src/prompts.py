@@ -205,6 +205,10 @@ def make_tool_result_v2(analysis: dict, dot: str) -> str:
         "exists in ALL valid completions.",
         "5. Use systematic case analysis — do NOT simply conclude "
         "'direction is unknown, therefore No'.",
+        "6. DO NOT re-run the PC algorithm or call the CausalAnalysis tool "
+        "again — the CPDAG above is final. Verify the hypothesis against "
+        "it and respond in plain prose, ending with exactly "
+        "'Answer: Yes' or 'Answer: No'.",
     ]
     return "\n".join(parts)
 

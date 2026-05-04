@@ -13,6 +13,8 @@ class ModelConfig:
     enable_thinking: bool = True
     temperature: float = 0.6
     top_p: float = 0.95
+    top_k: int = 0          # vllm default; Qwen3 thinking-mode recommends 20
+    min_p: float = 0.0       # vllm default; Qwen3 thinking-mode recommends 0.0
     tokenizer_mode: str = "auto"  # "auto" (HF, Qwen/Gemma) or "mistral" (Magistral/Mistral)
 
 

@@ -327,6 +327,8 @@ class Pipeline:
             max_tokens=max_tokens,
             temperature=self.config.model.temperature,
             top_p=self.config.model.top_p,
+            top_k=self.config.model.top_k,
+            min_p=self.config.model.min_p,
         )
         # Optional sampling seed for multi-seed variance experiments.
         if getattr(self.config, "seed", -1) >= 0:
@@ -334,6 +336,9 @@ class Pipeline:
         if use_kg_regex and self._kg_regex:
             from vllm.sampling_params import StructuredOutputsParams
             kwargs["structured_outputs"] = StructuredOutputsParams(regex=self._kg_regex)
+            if not self._is_mistral_tok:
+                kwargs["stop"] = ["</tool_call>"]
+                kwargs["include_stop_str_in_output"] = True
         return SamplingParams(**kwargs)
 
     def load_data(self) -> pd.DataFrame:
@@ -441,12 +446,30 @@ class Pipeline:
         # Save experiment metadata for reproducibility
         from dataclasses import asdict
         metadata = {
+            "backend": "vllm",
             "model": asdict(self.config.model),
             "dataset": self.config.dataset_name,
+            "dataset_path": self.config.dataset_path,
             "split": self.config.split,
             "method": self.config.method,
             "constrained_decoding": self.config.constrained_decoding,
             "n_samples": len(questions),
+            "max_tokens_kg": self.config.max_tokens_kg,
+            "max_tokens_answer": self.config.max_tokens_answer,
+            "max_samples": self.config.max_samples,
+            "label_filter": self.config.label_filter,
+            "probe_mode": self.config.probe_mode,
+            "drop_fields": self.config.drop_fields,
+            "baseline_prompt_variant": self.config.baseline_prompt_variant,
+            "neutral_prompt": self.config.neutral_prompt,
+            "paraphrase_prompt": self.config.paraphrase_prompt,
+            "batch_size": self.BATCH_SIZE,
+            "seed": self.config.seed,
+            "turn1_stop_after_tool_call": (
+                self.config.method in ("structured", "structured_enhanced", "structured_cladder")
+                and not self._is_mistral_tok
+                and self._kg_regex is not None
+            ),
         }
         _atomic_write_json(self.out / "metadata.json", metadata, indent=2)
 
@@ -648,12 +671,15 @@ class Pipeline:
 
         ans_params = self._make_params(self.config.max_tokens_answer)
         ans_dir = self.out / "final_answers"
+        # Codex review fix: do NOT advertise the CausalAnalysis tool again on
+        # Turn-2. With Qwen3.6 the bigger Turn-2 budget caused the model to
+        # emit a fresh tool_call (re-derive the CPDAG) instead of giving a
+        # textual Yes/No answer. Mirrors the CLadder-structured Turn-2 fix.
         raw_map = self._batched_chat_with_checkpoint(
             cont_messages,
             indices=list(range(len(questions))),
             params=ans_params,
             output_dir=ans_dir,
-            tools=tools,
         )
 
         predictions = []

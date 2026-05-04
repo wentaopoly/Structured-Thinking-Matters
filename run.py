@@ -44,6 +44,9 @@ def _run_vllm(args) -> str:
         gpu_memory_utilization=args.gpu_util,
         max_model_len=args.max_model_len,
         temperature=args.temperature,
+        top_p=args.top_p,
+        top_k=args.top_k,
+        min_p=args.min_p,
         enable_thinking=not args.no_thinking,
         tokenizer_mode=args.tokenizer_mode,
     )
@@ -125,6 +128,12 @@ def main():
     parser.add_argument("--model", default="Qwen/Qwen3.5-27B",
                         help="vllm backend: HF model id. api backend: API model name (e.g. gpt-5.4-mini).")
     parser.add_argument("--temperature", type=float, default=0.6)
+    parser.add_argument("--top-p", type=float, default=0.95,
+                        help="vllm top_p (Qwen3 thinking-mode default 0.95)")
+    parser.add_argument("--top-k", type=int, default=0,
+                        help="vllm top_k. 0 = vllm default. Qwen3 thinking-mode recommends 20.")
+    parser.add_argument("--min-p", type=float, default=0.0,
+                        help="vllm min_p (Qwen3 thinking-mode recommends 0.0)")
     parser.add_argument(
         "--method",
         choices=["baseline", "baseline_enhanced", "structured", "structured_enhanced",
