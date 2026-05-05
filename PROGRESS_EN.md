@@ -1,10 +1,10 @@
 # Experiment Progress and Results Summary
 
-> Generated on 2026-05-04 from the current workspace. Unless explicitly marked otherwise, all metrics are read from `experiments/*/evaluation.json` and paired with `metadata.json` when available.
+> Generated on 2026-05-05 from the current workspace. Unless explicitly marked otherwise, all metrics are read from `experiments/*/evaluation.json` and paired with `metadata.json` when available.
 
 ## Scope
 
-- JSON-verifiable runs found: 108 `evaluation.json` files under `experiments/`.
+- JSON-verifiable runs found: 111 `evaluation.json` files under `experiments/`.
 - The primary metric is `F1_yes`, the F1 score for the positive causal-answer class. Accuracy, precision, recall, and confusion matrices are reported as supporting metrics.
 - Confusion matrices are written as `TN, FP, FN, TP`, with `Yes` as the positive class.
 - After the latest GitHub pull on 2026-05-04, `gpt54mini-structured-full-v3` and `gpt54mini-structured-full-v1` are now backed by local JSON artifacts and are included in the source-of-truth tables.
@@ -14,6 +14,7 @@
 - GPT-5.4-mini Corr2Cause full: structured v3 reaches F1_yes=0.8858 versus baseline F1_yes=0.8539, a +3.19pp gain. The old structured v1 reaches F1_yes=0.7470, which is 10.69pp below baseline.
 - Qwen3.5-27B Corr2Cause full: structured reaches F1_yes=0.8636 versus baseline F1_yes=0.7301, a +13.36pp gain; recall improves by +18.33pp.
 - Qwen3.6-27B Corr2Cause full: structured reaches F1_yes=0.8571 versus baseline F1_yes=0.7592, a +9.79pp gain; recall improves by +12.22pp.
+- New baseline controls: Qwen3.5-27B generic two-turn free-text baseline reaches F1_yes=0.6755, well below structured; Qwen3.6-27B single-turn struct-prompt baseline reaches F1_yes=0.7453, suggesting PC/CPDAG instructions help but do not replace explicit graph-object externalization.
 - Qwen3.5-9B Corr2Cause full: structured reaches F1_yes=0.5956 versus baseline F1_yes=0.3918, a +20.39pp gain; recall improves by +21.11pp.
 - Gemma4-31B Corr2Cause full: structured reaches F1_yes=0.8739 versus baseline F1_yes=0.8538, a +2.01pp gain. The structured Gemma run is marked unconstrained.
 - In the n=6 balanced-200 seed study, structured prompting is more stable than direct prompting. Qwen3.5 structured has 9/200 variable predictions across seeds versus 44/200 for Qwen3.5 baseline; Qwen3.6 structured has 23/200 versus 44/200 for Qwen3.6 baseline.
@@ -32,7 +33,8 @@
 
 ### Methods
 
-- `baseline_enhanced`: a direct/free-reasoning baseline. The model reads the task and answers directly; no explicit graph-tool output is passed to a second turn.
+- `baseline_enhanced`: a direct/free-reasoning baseline. The model reads the task and answers directly; no explicit graph-tool output is passed to a second turn. With `baseline_prompt_variant=struct`, the system prompt reuses the structured PC/CPDAG instructions, but the run remains a single-turn direct answer with no tool/schema output.
+- `baseline_two_turn_free`: a generic two-turn free-text control. Turn 1 asks only for free-text reasoning, with no PC/CPDAG/skeleton/v-structure scaffold; Turn 2 answers from the previous free-text reasoning. This controls for extra reasoning time and the two-turn interface itself.
 - `structured_enhanced`: a two-stage structured-thinking pipeline. Turn 1 extracts a structured causal graph or CPDAG-style representation through the causal analysis tool. Turn 2 answers using the extracted structure.
 - Recent local Qwen structured runs use `turn1_stop_after_tool_call=true`, so Turn 1 stops after the tool output instead of drifting into answer generation.
 - `structured` and older structured variants are early prompt/API configurations retained for diagnosis. Several old runs are poor and should not be treated as the current paper-facing structured setting.
@@ -42,7 +44,9 @@
 
 - Main local Qwen runs use vLLM, tensor parallel size 2, GPU memory utilization 0.88, `max_model_len=32768`, thinking enabled, `top_p=0.95`, `top_k=0`, `min_p=0.0`, and seed 42 unless otherwise noted.
 - Full Qwen3.5-27B main runs use temperature 0.6 and constrained decoding.
+- `qwen35-baseline-two-turn-free-full` uses Qwen3.5-27B, temperature 0.6, seed 42, and `max_tokens=16384` for each of Turn 1 and Turn 2. Qwen thinking tokens have no separate budget; `<think>` and visible text share the same cap.
 - Full Qwen3.6-27B aligned runs use temperature 0.6, `max_tokens_kg=16384`, `max_tokens_answer=16384`, constrained decoding, and seed 42. The structured run includes `turn1_stop_after_tool_call=true`.
+- `qwen36-baseline-struct-prompt-full` uses Qwen3.6-27B, temperature 0.6, seed 42, single-turn direct answering, `max_tokens_answer=16384`, and `--baseline-prompt-variant struct`.
 - GPT-5.4-mini structured v3 uses the API backend with `reasoning_effort=high`, `tool_choice=auto`, `max_completion_tokens_kg=32768`, and `max_completion_tokens_answer=16384`. The old v1 run used smaller budgets and no explicit reasoning effort.
 - Temperature sweeps use T in `{0, 0.7, 1.2}` at seed 42. The best temperature is selected per method by `F1_yes`; ties are broken by accuracy and then lower temperature. Seeds `{42, 52, 62}` are then run at the selected temperature.
 - Rows with `constrained_decoding=false` are marked explicitly. They are useful but not strictly comparable to constrained main Qwen runs.
@@ -55,8 +59,10 @@
 | `gpt54mini-structured-full-v3` | GPT-5.4-mini | `structured_enhanced` | 1162 | 0.6 | - | 0.8858 | 0.9647 | 0.8883 | 0.8833 | TN=962, FP=20, FN=21, TP=159 | restored from GitHub |
 | `gpt54mini-structured-full-v1` | GPT-5.4-mini | `structured_enhanced` | 1162 | 0.6 | - | 0.7470 | 0.9277 | 0.8158 | 0.6889 | TN=954, FP=28, FN=56, TP=124 | old API/tool-choice setting |
 | `baseline-enhanced-full` | Qwen3.5-27B | `baseline_enhanced` | 1162 | 0.6 | True | 0.7301 | 0.9243 | 0.8151 | 0.6611 | TN=955, FP=27, FN=61, TP=119 | - |
+| `qwen35-baseline-two-turn-free-full` | Qwen3.5-27B | `baseline_two_turn_free` | 1162 | 0.6 | True | 0.6755 | 0.8941 | 0.6432 | 0.7111 | TN=911, FP=71, FN=52, TP=128 | generic free-text two-turn; T1/T2 max_tokens=16384 |
 | `structured-v2-full` | Qwen3.5-27B | `structured_enhanced` | 1162 | 0.6 | True | 0.8636 | 0.9587 | 0.8837 | 0.8444 | TN=962, FP=20, FN=28, TP=152 | - |
 | `qwen36-baseline-full-aligned` | Qwen3.6-27B | `baseline_enhanced` | 1162 | 0.6 | True | 0.7592 | 0.9269 | 0.7746 | 0.7444 | TN=943, FP=39, FN=46, TP=134 | - |
+| `qwen36-baseline-struct-prompt-full` | Qwen3.6-27B | `baseline_enhanced` | 1162 | 0.6 | True | 0.7453 | 0.9182 | 0.7202 | 0.7722 | TN=928, FP=54, FN=41, TP=139 | single-turn struct prompt; no tool/schema |
 | `qwen36-structured-full-aligned-stopfix` | Qwen3.6-27B | `structured_enhanced` | 1162 | 0.6 | True | 0.8571 | 0.9552 | 0.8478 | 0.8667 | TN=954, FP=28, FN=24, TP=156 | T1 stops after tool |
 | `qwen9b-baseline-standard` | Qwen3.5-9B | `baseline_enhanced` | 1162 | 0.6 | True | 0.3918 | 0.8477 | 0.5135 | 0.3167 | TN=928, FP=54, FN=123, TP=57 | - |
 | `qwen9b-structured-standard` | Qwen3.5-9B | `structured_enhanced` | 1162 | 0.6 | True | 0.5956 | 0.8890 | 0.6835 | 0.5278 | TN=938, FP=44, FN=85, TP=95 | - |
@@ -270,7 +276,8 @@ Interpretation: the seed effect is large because this subset is both hard and sm
 | Full Corr2Cause test | `ablation-simple-prompt-neutral-qwen27b` | Qwen3.5-27B | `structured_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.7888 | 0.9415 | 0.8944 | 0.7056 | - |
 | Full Corr2Cause test | `baseline-enhanced-full` | Qwen3.5-27B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.7301 | 0.9243 | 0.8151 | 0.6611 | - |
 | Full Corr2Cause test | `baseline-full-v2` | Qwen3.5-27B | `baseline` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.4658 | 0.8322 | 0.4595 | 0.4722 | - |
-| Full Corr2Cause test | `baseline-struct-prompt-qwen27b-full` | Qwen3.5-27B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.8459 | 0.9527 | 0.8531 | 0.8389 | - |
+| Baseline controls | `qwen35-baseline-two-turn-free-full` | Qwen3.5-27B | `baseline_two_turn_free` | `causal-nlp/corr2cause` | 1162 | 0.6 | 42 | True | 0.6755 | 0.8941 | 0.6432 | 0.7111 | generic free-text two-turn; T1/T2 max_tokens=16384 |
+| Baseline controls | `qwen36-baseline-struct-prompt-full` | Qwen3.6-27B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | 42 | True | 0.7453 | 0.9182 | 0.7202 | 0.7722 | single-turn struct prompt; no tool/schema |
 | Full Corr2Cause test | `gemma4-baseline-standard` | Gemma4-31B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.8538 | 0.9570 | 0.9012 | 0.8111 | - |
 | Full Corr2Cause test | `gemma4-full` | Gemma4-31B | `structured_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | False | 0.8739 | 0.9613 | 0.8814 | 0.8667 | unconstrained |
 | Full Corr2Cause test | `gpt54mini-baseline-enhanced-20260417-0621` | GPT-5.4-mini | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | - | 0.8539 | 0.9561 | 0.8817 | 0.8278 | - |

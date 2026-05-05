@@ -1,10 +1,10 @@
 # 实验进展与结果总表
 
-> 生成时间：2026-05-04。除非明确标注为历史记录，本文所有指标均来自当前工作区的 `experiments/*/evaluation.json`，并尽量配对读取同目录下的 `metadata.json`。
+> 生成时间：2026-05-05。除非明确标注为历史记录，本文所有指标均来自当前工作区的 `experiments/*/evaluation.json`，并尽量配对读取同目录下的 `metadata.json`。
 
 ## 覆盖范围
 
-- 当前在 `experiments/` 下找到 108 个可用 `evaluation.json`。
+- 当前在 `experiments/` 下找到 111 个可用 `evaluation.json`。
 - 主指标是正类因果答案的 `F1_yes`；同时报告 accuracy、precision、recall 和 confusion matrix。
 - 混淆矩阵统一写成 `TN, FP, FN, TP`，其中 `Yes` 是正类。
 - 旧版 `PROGRESS.md` 里有一段 GPT-5.4-mini full-run 记录。2026-05-04 再次拉取 GitHub 后，`gpt54mini-structured-full-v3` 和 `gpt54mini-structured-full-v1` 的 JSON 产物已恢复到本地，因此现在可并入 JSON 可复核主表。
@@ -13,6 +13,7 @@
 
 - Qwen3.5-27B Corr2Cause full：structured F1_yes=0.8636，baseline=0.7301，提升 13.36pp；recall 提升 18.33pp。
 - Qwen3.6-27B Corr2Cause full：structured F1_yes=0.8571，baseline=0.7592，提升 9.79pp；recall 提升 12.22pp。
+- 新增 baseline controls：Qwen3.5-27B generic two-turn free-text baseline F1_yes=0.6755，明显低于 structured；Qwen3.6-27B single-turn struct-prompt baseline F1_yes=0.7453，说明结构化/PC 指令本身有帮助，但仍不能替代显式图对象外化。
 - GPT-5.4-mini Corr2Cause full：structured v3 F1_yes=0.8858，baseline=0.8539，提升 3.19pp；old structured v1 F1_yes=0.7470，低于 baseline 10.69pp。
 - Qwen3.5-9B Corr2Cause full：structured F1_yes=0.5956，baseline=0.3918，提升 20.39pp；recall 提升 21.11pp。
 - Gemma4-31B Corr2Cause full：structured F1_yes=0.8739，baseline=0.8538，提升 2.01pp；recall 提升 5.56pp。注意 structured run 是 unconstrained。
@@ -32,7 +33,8 @@
 
 ### 方法配置
 
-- `baseline_enhanced`：direct/free reasoning baseline。模型直接读题并作答，没有显式的图工具输出传递到下一轮。
+- `baseline_enhanced`：direct/free reasoning baseline。模型直接读题并作答，没有显式的图工具输出传递到下一轮。`baseline_prompt_variant=struct` 时，system prompt 复用 structured/PC/CPDAG 指令，但仍是单轮 direct answer，没有 tool/schema 输出。
+- `baseline_two_turn_free`：generic two-turn free-text control。Turn 1 只要求自由文本解释推理，不提供 PC/CPDAG/skeleton/v-structure scaffold；Turn 2 基于上一轮自由文本作答，用来控制“额外推理时间 + 两轮交互界面”本身。
 - `structured_enhanced`：两阶段 structured thinking。Turn 1 通过 causal analysis tool 抽取结构化 causal graph/CPDAG-style 表示；Turn 2 基于该结构作答。近期 Qwen structured runs 使用 `turn1_stop_after_tool_call=true`，让 Turn 1 在工具输出后停止，避免继续漂移到答案生成。
 - `structured` / older structured variants：早期 prompt 或 API 配置，保留用于诊断。多个旧 run 表现较差，不是当前 paper-facing structured 设置。
 - Ablations/probes 会移除或扰动结构化表示、关闭 constrained decoding/thinking、简化 prompt、打乱图文本或移除 premise。它们是诊断实验，不是主结果。
@@ -41,7 +43,9 @@
 
 - 本地 Qwen 主实验使用 vLLM、tensor parallel size 2、GPU memory utilization 0.88、`max_model_len=32768`、thinking enabled、`top_p=0.95`、`top_k=0`、`min_p=0.0`；除非另有标注，seed 为 42。
 - Full Qwen3.5-27B 主实验使用 temperature 0.6 和 constrained decoding。
+- `qwen35-baseline-two-turn-free-full` 使用 Qwen3.5-27B、temperature 0.6、seed 42、Turn 1/Turn 2 各 `max_tokens=16384`；Qwen thinking token 没有单独预算，`<think>` 与可见文本共享该上限。
 - Full Qwen3.6-27B aligned runs 使用 temperature 0.6、`max_tokens_kg=16384`、`max_tokens_answer=16384`、constrained decoding、seed 42；structured run 额外包含 `turn1_stop_after_tool_call=true`。
+- `qwen36-baseline-struct-prompt-full` 使用 Qwen3.6-27B、temperature 0.6、seed 42、single-turn direct answer、`max_tokens_answer=16384`，并设置 `--baseline-prompt-variant struct` 复用 structured system prompt。
 - 温度扫描在 seed 42 上使用 T in `{0, 0.7, 1.2}`。每个方法按 `F1_yes` 选择最佳温度；若并列，则按 accuracy，再按更低温度打破平局。随后在选定温度上运行 seeds `{42, 52, 62}`。
 - `constrained_decoding=false` 的行会显式标注。它们有参考价值，但不能和 constrained main Qwen runs 严格等价比较。
 
@@ -53,8 +57,10 @@
 | `gpt54mini-structured-full-v3` | GPT-5.4-mini | `structured_enhanced` | 1162 | 0.6 | - | 0.8858 | 0.9647 | 0.8883 | 0.8833 | TN=962, FP=20, FN=21, TP=159 | restored from GitHub |
 | `gpt54mini-structured-full-v1` | GPT-5.4-mini | `structured_enhanced` | 1162 | 0.6 | - | 0.7470 | 0.9277 | 0.8158 | 0.6889 | TN=954, FP=28, FN=56, TP=124 | old API/tool-choice setting |
 | `baseline-enhanced-full` | Qwen3.5-27B | `baseline_enhanced` | 1162 | 0.6 | True | 0.7301 | 0.9243 | 0.8151 | 0.6611 | TN=955, FP=27, FN=61, TP=119 | - |
+| `qwen35-baseline-two-turn-free-full` | Qwen3.5-27B | `baseline_two_turn_free` | 1162 | 0.6 | True | 0.6755 | 0.8941 | 0.6432 | 0.7111 | TN=911, FP=71, FN=52, TP=128 | generic free-text two-turn; T1/T2 max_tokens=16384 |
 | `structured-v2-full` | Qwen3.5-27B | `structured_enhanced` | 1162 | 0.6 | True | 0.8636 | 0.9587 | 0.8837 | 0.8444 | TN=962, FP=20, FN=28, TP=152 | - |
 | `qwen36-baseline-full-aligned` | Qwen3.6-27B | `baseline_enhanced` | 1162 | 0.6 | True | 0.7592 | 0.9269 | 0.7746 | 0.7444 | TN=943, FP=39, FN=46, TP=134 | - |
+| `qwen36-baseline-struct-prompt-full` | Qwen3.6-27B | `baseline_enhanced` | 1162 | 0.6 | True | 0.7453 | 0.9182 | 0.7202 | 0.7722 | TN=928, FP=54, FN=41, TP=139 | single-turn struct prompt; no tool/schema |
 | `qwen36-structured-full-aligned-stopfix` | Qwen3.6-27B | `structured_enhanced` | 1162 | 0.6 | True | 0.8571 | 0.9552 | 0.8478 | 0.8667 | TN=954, FP=28, FN=24, TP=156 | T1 stop after tool |
 | `qwen9b-baseline-standard` | Qwen3.5-9B | `baseline_enhanced` | 1162 | 0.6 | True | 0.3918 | 0.8477 | 0.5135 | 0.3167 | TN=928, FP=54, FN=123, TP=57 | - |
 | `qwen9b-structured-standard` | Qwen3.5-9B | `structured_enhanced` | 1162 | 0.6 | True | 0.5956 | 0.8890 | 0.6835 | 0.5278 | TN=938, FP=44, FN=85, TP=95 | - |
@@ -179,7 +185,8 @@
 | `ablation-no-thinking` | Ablations/diagnostics | Qwen3.5-27B | `structured_enhanced` | 1162 | 0.7195 | 0.9208 | 0.7973 | 0.6556 | - |
 | `ablation-simple-prompt` | Ablations/diagnostics | Qwen3.5-27B | `structured` | 1162 | 0.3621 | 0.8726 | 0.8077 | 0.2333 | - |
 | `ablation-simple-prompt-neutral-qwen27b` | Ablations/diagnostics | Qwen3.5-27B | `structured_enhanced` | 1162 | 0.7888 | 0.9415 | 0.8944 | 0.7056 | - |
-| `baseline-struct-prompt-qwen27b-full` | Ablations/diagnostics | Qwen3.5-27B | `baseline_enhanced` | 1162 | 0.8459 | 0.9527 | 0.8531 | 0.8389 | - |
+| `qwen35-baseline-two-turn-free-full` | Baseline controls | Qwen3.5-27B | `baseline_two_turn_free` | 1162 | 0.6755 | 0.8941 | 0.6432 | 0.7111 | generic free-text two-turn; no PC/CPDAG scaffold |
+| `qwen36-baseline-struct-prompt-full` | Baseline controls | Qwen3.6-27B | `baseline_enhanced` | 1162 | 0.7453 | 0.9182 | 0.7202 | 0.7722 | single-turn struct prompt; no tool/schema |
 | `qwen9b-baseline-no-thinking` | Ablations/diagnostics | Qwen3.5-9B | `baseline_enhanced` | 1162 | 0.4558 | 0.8623 | 0.5877 | 0.3722 | - |
 | `qwen9b-structured-no-constrained` | Ablations/diagnostics | Qwen3.5-9B | `structured_enhanced` | 1162 | 0.4585 | 0.8597 | 0.5702 | 0.3833 | unconstrained |
 | `qwen9b-structured-no-thinking` | Ablations/diagnostics | Qwen3.5-9B | `structured_enhanced` | 1162 | 0.6446 | 0.8985 | 0.7039 | 0.5944 | - |
@@ -335,7 +342,8 @@
 | Ablations/diagnostics | `ablation-no-thinking` | Qwen3.5-27B | `structured_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.7195 | 0.9208 | 0.7973 | 0.6556 | - |
 | Ablations/diagnostics | `ablation-simple-prompt` | Qwen3.5-27B | `structured` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.3621 | 0.8726 | 0.8077 | 0.2333 | - |
 | Ablations/diagnostics | `ablation-simple-prompt-neutral-qwen27b` | Qwen3.5-27B | `structured_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.7888 | 0.9415 | 0.8944 | 0.7056 | - |
-| Ablations/diagnostics | `baseline-struct-prompt-qwen27b-full` | Qwen3.5-27B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.8459 | 0.9527 | 0.8531 | 0.8389 | - |
+| Baseline controls | `qwen35-baseline-two-turn-free-full` | Qwen3.5-27B | `baseline_two_turn_free` | `causal-nlp/corr2cause` | 1162 | 0.6 | 42 | True | 0.6755 | 0.8941 | 0.6432 | 0.7111 | generic free-text two-turn; T1/T2 max_tokens=16384 |
+| Baseline controls | `qwen36-baseline-struct-prompt-full` | Qwen3.6-27B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | 42 | True | 0.7453 | 0.9182 | 0.7202 | 0.7722 | single-turn struct prompt; no tool/schema |
 | Ablations/diagnostics | `qwen9b-baseline-no-thinking` | Qwen3.5-9B | `baseline_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.4558 | 0.8623 | 0.5877 | 0.3722 | - |
 | Ablations/diagnostics | `qwen9b-structured-no-constrained` | Qwen3.5-9B | `structured_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | False | 0.4585 | 0.8597 | 0.5702 | 0.3833 | unconstrained |
 | Ablations/diagnostics | `qwen9b-structured-no-thinking` | Qwen3.5-9B | `structured_enhanced` | `causal-nlp/corr2cause` | 1162 | 0.6 | - | True | 0.6446 | 0.8985 | 0.7039 | 0.5944 | - |
