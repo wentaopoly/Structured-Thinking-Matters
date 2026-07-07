@@ -700,10 +700,20 @@ class PipelineAPI:
                 for i, (p, h) in enumerate(parsed)
             ])
 
+        # Same robustness as Turn 2: a sample that exhausted retries has no
+        # file; extract_answer("") returns 0 (No) instead of crashing.
         predictions: list[int] = []
+        missing = 0
         for i in range(len(questions)):
-            text = (ans_dir / f"sample_{i}.txt").read_text()
-            predictions.append(extract_answer(text))
+            path = ans_dir / f"sample_{i}.txt"
+            if not path.exists():
+                predictions.append(extract_answer(""))
+                missing += 1
+                continue
+            predictions.append(extract_answer(path.read_text()))
+        if missing:
+            logger.warning("Baseline: %d/%d samples missing (answered as default 'No')",
+                           missing, len(questions))
         return predictions
 
     async def _baseline_one(

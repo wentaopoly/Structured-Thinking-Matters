@@ -94,6 +94,7 @@ def _run_api(args) -> str:
         max_completion_tokens_kg=args.max_tokens_kg,
         max_completion_tokens_answer=args.max_tokens_answer,
         max_concurrency=args.max_concurrency,
+        request_timeout_s=args.request_timeout,
         reasoning_effort=args.reasoning_effort,
         tool_choice=args.tool_choice,
     )
@@ -221,6 +222,9 @@ def main():
                         help="[api] Env var name for base URL (default: LLM_PROXY_BASE_URL)")
     parser.add_argument("--api-key-env", default="LLM_PROXY_API_KEY",
                         help="[api] Env var name for API key (default: LLM_PROXY_API_KEY)")
+    parser.add_argument("--request-timeout", type=float, default=120.0,
+                        help="[api] Per-request timeout in seconds. Raise for "
+                             "reasoning_effort=high on larger graphs (n>=7).")
     parser.add_argument("--max-concurrency", type=int, default=20,
                         help="[api] Max concurrent HTTP requests")
     parser.add_argument("--reasoning-effort", default=None,

@@ -42,12 +42,15 @@ BASE_FLAGS=(
     --max-concurrency "$CONCURRENCY"
     --tool-choice auto
     --reasoning-effort high
+    --request-timeout 480
+    --max-tokens-kg 32768
+    --max-tokens-answer 16384
 )
 
 if [[ "${1:-}" == "--pilot" ]]; then
-    OVERRIDE_SAMPLES=30
+    OVERRIDE_SAMPLES=10
     SUFFIX="-pilot"
-    echo "▶ Pilot mode: 30 samples per setting"
+    echo "▶ Pilot mode: 10 samples per setting"
 else
     OVERRIDE_SAMPLES=""
     SUFFIX=""
