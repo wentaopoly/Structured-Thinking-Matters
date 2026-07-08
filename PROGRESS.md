@@ -20,6 +20,7 @@
 - 在 n=6 balanced-200 多 seed 实验中，structured 比 baseline 稳定：Qwen3.5 structured 跨 seed 只有 9/200 个样本预测变化，Qwen3.5 baseline 是 44/200；Qwen3.6 structured 是 23/200，Qwen3.6 baseline 是 44/200。
 - 高温度对 direct baseline 的伤害明显更大。T=1.2 时，Qwen3.5 baseline 降到 F1=0.3714，Qwen3.6 baseline 降到 F1=0.4658；同一子集上 structured 仍保持在 F1=0.8495 到 0.8817。
 - 当前 JSON 可复核的 full Corr2Cause structured 最高分是 GPT-5.4-mini structured v3 F1=0.8858。开源/本地模型中 Gemma4 full 为 F1=0.8739，但它是 unconstrained；约束解码的 Qwen full runs 中，Qwen3.5-27B structured-v2 为 F1=0.8636，Qwen3.6-27B stop-fix structured 为 F1=0.8571。
+- E3 rebuttal package（2026-07-08，GPT-5.4-mini，tool_choice=auto + reasoning_effort=high，与论文 v3 API 配置一致）：随机 n=7 与 ALARM-n7 上 baseline 即近饱和（F1 0.9763 / 0.9868，每样本约 1 万隐藏 reasoning tokens），structured 持平略升（0.9868 / 0.9901，两处 recall 均为 100%）；ASIA-n8 上 baseline 出现与开源模型同款的 recall 崩塌（F1 0.6875，recall 0.55，20 个正例漏 9 个），structured 恢复到 F1 0.8500（recall 0.85，FN 9→3）。ASIA 配对 exact McNemar p=0.42（168 样本 / 20 正例，统计不足，按方向性证据报告）。解读：压力集在 frontier API 档到 n=8 才开始区分方法，且 baseline 失败签名（Yes-规避、precision 保持）与 Qwen 一致。
 
 ## 实验设置说明
 
@@ -173,6 +174,12 @@
 | `corr2cause-nv-covid19-large7-9b-baseline` | Qwen3.5-9B | `baseline_enhanced` | 300 | 150 | 0.2421 | 0.5200 | 0.5750 | 0.1533 | - |
 | `corr2cause-nv-covid19-small-27b-baseline` | Qwen3.5-27B | `baseline_enhanced` | 100 | 50 | 0.2462 | 0.5100 | 0.5333 | 0.1600 | - |
 | `corr2cause-nv-covid19-small-9b-baseline` | Qwen3.5-9B | `baseline_enhanced` | 100 | 50 | 0.1695 | 0.5100 | 0.5556 | 0.1000 | - |
+| `gpt54mini-baseline-n7-20260708-0222` | GPT-5.4-mini | `baseline_enhanced` | 300 | 150 | 0.9763 | 0.9767 | 0.9931 | 0.9600 | E3 rebuttal; effort=high |
+| `gpt54mini-structured-n7-20260708-0222` | GPT-5.4-mini | `structured_enhanced` | 300 | 150 | 0.9868 | 0.9867 | 0.9740 | 1.0000 | E3 rebuttal; effort=high |
+| `gpt54mini-baseline-alarm-n7-20260708-0222` | GPT-5.4-mini | `baseline_enhanced` | 300 | 150 | 0.9868 | 0.9867 | 0.9803 | 0.9933 | E3 rebuttal; effort=high |
+| `gpt54mini-structured-alarm-n7-20260708-0222` | GPT-5.4-mini | `structured_enhanced` | 300 | 150 | 0.9901 | 0.9900 | 0.9804 | 1.0000 | E3 rebuttal; effort=high |
+| `gpt54mini-baseline-asia-n8-20260708-0222` | GPT-5.4-mini | `baseline_enhanced` | 168 | 20 | 0.6875 | 0.9405 | 0.9167 | 0.5500 | E3 rebuttal; recall collapse |
+| `gpt54mini-structured-asia-n8-20260708-0222` | GPT-5.4-mini | `structured_enhanced` | 168 | 20 | 0.8500 | 0.9643 | 0.8500 | 0.8500 | E3 rebuttal; McNemar p=0.42 |
 
 ## Ablations 与 Probes
 
@@ -335,6 +342,12 @@
 | Generated/hard Corr2Cause subsets | `corr2cause-nv-covid19-large7-9b-baseline` | Qwen3.5-9B | `baseline_enhanced` | `causal-nlp/corr2cause` | 300 | 0.6 | - | True | 0.2421 | 0.5200 | 0.5750 | 0.1533 | - |
 | Generated/hard Corr2Cause subsets | `corr2cause-nv-covid19-small-27b-baseline` | Qwen3.5-27B | `baseline_enhanced` | `causal-nlp/corr2cause` | 100 | 0.6 | - | True | 0.2462 | 0.5100 | 0.5333 | 0.1600 | - |
 | Generated/hard Corr2Cause subsets | `corr2cause-nv-covid19-small-9b-baseline` | Qwen3.5-9B | `baseline_enhanced` | `causal-nlp/corr2cause` | 100 | 0.6 | - | True | 0.1695 | 0.5100 | 0.5556 | 0.1000 | - |
+| Generated/hard Corr2Cause subsets | `gpt54mini-baseline-n7-20260708-0222` | GPT-5.4-mini | `baseline_enhanced` | `datasets/corr2cause_extended/n7_pilot300.csv` | 300 | 0.6 | - | - | 0.9763 | 0.9767 | 0.9931 | 0.9600 | E3 rebuttal; tool_choice=auto, effort=high |
+| Generated/hard Corr2Cause subsets | `gpt54mini-structured-n7-20260708-0222` | GPT-5.4-mini | `structured_enhanced` | `datasets/corr2cause_extended/n7_pilot300.csv` | 300 | 0.6 | - | - | 0.9868 | 0.9867 | 0.9740 | 1.0000 | E3 rebuttal; tool_choice=auto, effort=high |
+| Generated/hard Corr2Cause subsets | `gpt54mini-baseline-alarm-n7-20260708-0222` | GPT-5.4-mini | `baseline_enhanced` | `datasets/corr2cause_extended/alarm_n7_pilot.csv` | 300 | 0.6 | - | - | 0.9868 | 0.9867 | 0.9803 | 0.9933 | E3 rebuttal; tool_choice=auto, effort=high |
+| Generated/hard Corr2Cause subsets | `gpt54mini-structured-alarm-n7-20260708-0222` | GPT-5.4-mini | `structured_enhanced` | `datasets/corr2cause_extended/alarm_n7_pilot.csv` | 300 | 0.6 | - | - | 0.9901 | 0.9900 | 0.9804 | 1.0000 | E3 rebuttal; tool_choice=auto, effort=high |
+| Generated/hard Corr2Cause subsets | `gpt54mini-baseline-asia-n8-20260708-0222` | GPT-5.4-mini | `baseline_enhanced` | `datasets/corr2cause_extended/asia_pilot_full.csv` | 168 | 0.6 | - | - | 0.6875 | 0.9405 | 0.9167 | 0.5500 | E3 rebuttal; recall collapse (FN 9/20) |
+| Generated/hard Corr2Cause subsets | `gpt54mini-structured-asia-n8-20260708-0222` | GPT-5.4-mini | `structured_enhanced` | `datasets/corr2cause_extended/asia_pilot_full.csv` | 168 | 0.6 | - | - | 0.8500 | 0.9643 | 0.8500 | 0.8500 | E3 rebuttal; exact McNemar p=0.42 vs paired baseline |
 | Ablations/diagnostics | `ablation-drop-non_adjacent` | Qwen3.5-27B | `structured_enhanced` | `causal-nlp/corr2cause` | 200 | 0.6 | - | True | 0.8571 | 0.9900 | 0.8571 | 0.8571 | - |
 | Ablations/diagnostics | `ablation-drop-undirected` | Qwen3.5-27B | `structured_enhanced` | `causal-nlp/corr2cause` | 200 | 0.6 | - | True | 0.8000 | 0.9850 | 0.7500 | 0.8571 | - |
 | Ablations/diagnostics | `ablation-drop-v_structures` | Qwen3.5-27B | `structured_enhanced` | `causal-nlp/corr2cause` | 200 | 0.6 | - | True | 0.7692 | 0.9850 | 0.8333 | 0.7143 | - |
@@ -394,6 +407,8 @@
 - `run_qwen35_best_temp_seed_variance.sh`：Qwen3.5-27B temperature/seed 实验脚本。
 - `run_qwen36_aligned.sh` 和 `run_qwen36_best_temp_seed_variance.sh`：Qwen3.6 aligned full runs 与后续 temperature/seed 实验脚本。
 - `analysis/qwen_full_failure_analysis.md`：当前工作区已有的 Qwen failure analysis 说明。
+- `experiments/gpt54mini-e3-stress-summary.json` 和 `.md`：E3 rebuttal package（GPT-5.4-mini 大图压力测试，n7/ALARM-n7/ASIA-n8 × baseline/structured）结果与成本总结，2026-07-08。
+- `run_e3_stress_api.sh`：E3 API 压力测试链脚本；支持 `E3_STAMP` 断点续跑与 `E3_PROXY` 本地代理路由。
 
 ## 写论文表格时的注意事项
 

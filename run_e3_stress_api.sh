@@ -56,12 +56,16 @@ else
     SUFFIX=""
 fi
 
-STAMP=$(date +%Y%m%d-%H%M)
+# E3_STAMP lets a relaunch reuse experiment names: the per-sample checkpoint
+# layout resumes completed samples instead of restarting.
+STAMP="${E3_STAMP:-$(date +%Y%m%d-%H%M)}"
 
-# setting_name : dataset_csv : n_samples (matches 27B rows in Table 7)
+# setting_name : dataset_csv : n_samples. Instance sets verified identical to
+# the paper's 27B stress rows (label sequences match the released results.json):
+# n7_pilot300 (300), alarm_n7_pilot.csv (300, NOT the 500-row file), asia_pilot_full (168).
 SETTINGS=(
     "n7:datasets/corr2cause_extended/n7_pilot300.csv:300"
-    "alarm-n7:datasets/corr2cause_extended/alarm_n7_pilot500.csv:300"
+    "alarm-n7:datasets/corr2cause_extended/alarm_n7_pilot.csv:300"
     "asia-n8:datasets/corr2cause_extended/asia_pilot_full.csv:168"
 )
 
