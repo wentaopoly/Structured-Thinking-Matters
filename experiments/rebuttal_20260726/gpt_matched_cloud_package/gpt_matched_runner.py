@@ -8,19 +8,37 @@ from gpt_matched_common import MANIFEST_REGISTRY, MODELS, PROTOCOL, atomic_json,
 from gpt_matched_frozen_protocol import CAUSAL_ANALYSIS_TOOL, SYSTEM_BASELINE_TWO_TURN_FREE_ANALYSIS, SYSTEM_BASELINE_TWO_TURN_FREE_ANSWER, SYSTEM_STRUCTURED_V2_TURN1, SYSTEM_STRUCTURED_V2_TURN2, exact_analysis, free_analysis_prompt, free_answer_prompt, split_question, tool_result_v2
 
 ROOT=Path(__file__).resolve().parent
+MAX_PAIRS_IN_FLIGHT=64
 def code_hashes(): return {p.name:sha256_file(p) for p in (ROOT/"gpt_matched_frozen_protocol.py",ROOT/"gpt_matched_runner.py",ROOT/"gpt_matched_common.py")}
+def validate_max_pairs_in_flight(value):
+    if isinstance(value,bool):
+        raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}")
+    try: parsed=int(value)
+    except (TypeError,ValueError) as error: raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}") from error
+    if not 1<=parsed<=MAX_PAIRS_IN_FLIGHT: raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}")
+    return parsed
 def require_env():
     base=os.environ.get("LLM_PROXY_BASE_URL"); key=os.environ.get("LLM_PROXY_API_KEY") or os.environ.get("API_KEY"); snapshot=os.environ.get("GPT_MATCHED_ENDPOINT_SNAPSHOT")
     if not base or not key or not snapshot: raise SystemExit("LLM_PROXY_BASE_URL, LLM_PROXY_API_KEY (or API_KEY), and GPT_MATCHED_ENDPOINT_SNAPSHOT are required")
     return safe_base_url(base),key,snapshot
 def dumped(x): return x.model_dump() if hasattr(x,"model_dump") else x
+def persisted_response(response):
+    raw=dumped(response)
+    if not isinstance(raw,dict): return raw
+    text=get(response,"output_text",None)
+    return {**raw,"output_text":text} if isinstance(text,str) else raw
 def get(x,key,default=None): return x.get(key,default) if isinstance(x,dict) else getattr(x,key,default)
 def output_items(x): return list(get(x,"output",[]) or [])
 def output_text(x): return get(x,"output_text","") or ""
 def final_answer(text):
-    lines=[x.strip().lower().rstrip(".!") for x in text.splitlines() if x.strip()]
-    if lines and lines[-1] in {"answer: yes","yes"}: return 1
-    if lines and lines[-1] in {"answer: no","no"}: return 0
+    stripped=text.rstrip(); lowered=stripped.lower()
+    suffixes=(("**answer: yes**",1),("**answer: no**",0),("answer: yes",1),("answer: no",0))
+    for suffix,prediction in suffixes:
+        if lowered.endswith(suffix):
+            start=len(stripped)-len(suffix)
+            if start==0 or stripped[start-1].isspace(): return prediction
+    lines=[line.strip().lower().rstrip(".!") for line in text.splitlines() if line.strip()]
+    if lines and lines[-1] in {"yes","no"}: return int(lines[-1]=="yes")
     raise ValueError("unresolved final answer: missing or ambiguous final Yes/No")
 def one_call(response):
     calls=[x for x in output_items(response) if get(x,"type")=="function_call"]
@@ -50,7 +68,7 @@ class Caller:
         for attempt in range(start,6):
             event={"timestamp":utcnow(),"event":"request_started","api":"responses","turn":turn,"attempt":attempt,"endpoint":self.base,"endpoint_snapshot":self.snapshot,"request":request}; arm["events"].append(event); self.save()
             try:
-                response=self.client.responses.create(**request,timeout=480); raw=dumped(response)
+                response=self.client.responses.create(**request,timeout=480); raw=persisted_response(response)
                 arm["turns"][str(turn)]={"request":request,"response":raw,"saved_at":utcnow()}; event.update({"event":"response","response_id":get(response,"id"),"response_model":get(response,"model"),"received_at":utcnow()}); self.save(); return raw
             except Exception as e:
                 event.update({"event":"request_error","error_type":type(e).__name__,"error":redact(str(e),self.key),"received_at":utcnow()}); self.save()
@@ -97,7 +115,7 @@ def registry_examples(manifest):
     if abs(sum(x["interleaving_order"]=="BS" for x in rows)-sum(x["interleaving_order"]=="SB" for x in rows))>1: raise SystemExit("manifest order is not balanced")
     return rows,h
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--manifest",required=True); p.add_argument("--model",required=True,choices=MODELS); p.add_argument("--output",required=True); p.add_argument("--retry-errors",action="store_true"); p.add_argument("--max-pairs-in-flight",type=int,default=1,choices=range(1,5)); a=p.parse_args(); base,key,snapshot=require_env(); examples,mh=registry_examples(Path(a.manifest)); out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
+    p=argparse.ArgumentParser(); p.add_argument("--manifest",required=True); p.add_argument("--model",required=True,choices=MODELS); p.add_argument("--output",required=True); p.add_argument("--retry-errors",action="store_true"); p.add_argument("--max-pairs-in-flight",type=validate_max_pairs_in_flight,default=1); a=p.parse_args(); base,key,snapshot=require_env(); examples,mh=registry_examples(Path(a.manifest)); out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
     expected={"protocol_config_sha256":config_hash(),"manifest_sha256":mh,"model":a.model,"model_sha256":hashlib.sha256(a.model.encode()).hexdigest(),"endpoint_snapshot":snapshot,"endpoint_snapshot_sha256":hashlib.sha256(snapshot.encode()).hexdigest(),"endpoint":base,"max_pairs_in_flight":a.max_pairs_in_flight}
     runfile=out/"run.json"; prior=json.loads(runfile.read_text()) if runfile.exists() else None
     if prior and any(prior.get(k)!=v for k,v in expected.items()): raise SystemExit("refusing resume: provenance drift")

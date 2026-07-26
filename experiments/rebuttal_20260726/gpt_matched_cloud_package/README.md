@@ -20,13 +20,13 @@ export LLM_PROXY_BASE_URL='https://approved-proxy.example/v1'
 export LLM_PROXY_API_KEY='secret' # API_KEY is also accepted
 export GPT_MATCHED_ENDPOINT_SNAPSHOT='immutable-provider-snapshot-id'
 python gpt_matched_preflight.py --model gpt-5.6-terra --execute
-python gpt_matched_runner.py --manifest manifests/corr2cause_smoke.jsonl --model gpt-5.6-terra --output results/smoke_terra
+python gpt_matched_runner.py --manifest manifests/corr2cause_smoke.jsonl --model gpt-5.6-terra --output results/smoke_terra --max-pairs-in-flight 64
 python gpt_matched_validate.py --manifest manifests/corr2cause_smoke.jsonl --results results/smoke_terra --output results/smoke_terra/metrics.json
 python gpt_matched_archive.py --results results/smoke_terra --output archives/smoke_terra.tar.gz
 ```
 
 For the full experiment replace the manifest with `manifests/corr2cause_full.jsonl` and use
-a fresh output directory. `--max-pairs-in-flight` defaults to 1 and allows 1–4 independent
+a fresh output directory. `--max-pairs-in-flight` defaults to 1 and allows 1–64 independent
 example pairs; each pair retains its deterministic internally alternating `BS`/`SB` arm
 order. Checkpoints are atomically replaced after every request attempt, successful turn, and
 completed arm. Resume rejects model, snapshot, config, endpoint, concurrency, or
@@ -71,14 +71,17 @@ per-variable metrics, paired contingency, exact McNemar p, and bootstrap paired-
 `gpt_toolchoice_probe.py` is a separate, counterbalanced 50-item, same-model/window
 descriptive auto-vs-name-forced Turn-1 compliance probe. Auto text-only or malformed output
 is recorded once as noncompliance and never semantically retried; its report is a compliance
-rate, not a controlled GPT/Gemma comparison. Any absolute cross-model comparison remains
-descriptive.
+rate, not a controlled GPT/Gemma comparison. It accepts the same 1–64
+`--max-pairs-in-flight` range, runs independent examples concurrently, and preserves the
+counterbalanced `auto_forced` or `forced_auto` order within each example. Resume requires
+the same probe concurrency value. Any absolute cross-model comparison remains descriptive.
 
 ```bash
 python gpt_toolchoice_probe.py \
   --manifest manifests/corr2cause_smoke.jsonl \
   --model gpt-5.6-terra \
-  --output results/toolchoice_probe_terra
+  --output results/toolchoice_probe_terra \
+  --max-pairs-in-flight 64
 ```
 
 ```bash
@@ -87,3 +90,17 @@ python -m unittest discover -s tests -v
 
 The provider-snapshot string is an operator attestation; local code cannot prove provider
 weights, hidden routing, or service changes are immutable.
+
+This derived runtime package materializes the SDK-computed `output_text` property for durable
+response serialization and enables user-authorized concurrency without changing protocol
+semantics. Its final-answer parser recognizes the documented terminal `Answer: Yes` or
+`Answer: No` suffix and an exact terminal Markdown bold wrapper (`**Answer: Yes**` or
+`**Answer: No**`) as derived runtime repairs, while preserving the frozen parser's
+case-insensitive bare final-line `Yes`/`No` tolerance (including trailing `.`/`!`); the frozen
+prompt still requires the literal marker.
+
+## Published cloud results
+
+Validated full-run metrics, the Luna resume audit, the tool-choice probe report, release
+asset checksums, and a concise interpretation are in
+[`published_results/SUMMARY.md`](published_results/SUMMARY.md).
