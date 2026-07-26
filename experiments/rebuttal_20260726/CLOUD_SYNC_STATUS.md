@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 15:45 Europe/Paris.
+Snapshot time: 2026-07-26 15:59 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -19,6 +19,8 @@ still pending.
 - the fourth validated full-seed shard, structured seed-42 shard-03,
   including compact rowwise predictions, evaluation, attestation status and
   its incremental validation manifest;
+- the fifth validated full-seed shard, structured seed-42 shard-01, with
+  the same rowwise/final-S3 validation and incremental manifest;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
 - the three currently validated full-seed shard payloads;
@@ -31,8 +33,8 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 4 validated
-shards, 4 running jobs, 16 pending jobs, 0 invalid jobs, and no complete
+At snapshot time, the authoritative 24-job full-seed matrix has 5 validated
+shards, 4 running jobs, 15 pending jobs, 0 invalid jobs, and no complete
 method/seed arm. Therefore its aggregate `outcome_evidence=false`. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 replication remains running and will be added
@@ -64,7 +66,7 @@ snapshot. Every citable artifact is listed in
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
 - latest immutable experiment-evidence payload commit:
-  `6d3a2c57904863e26953877f0a53f4819c41e871`;
+  `350f7ee7d70dacc4dc8106c7f4acb8bd89aa3410`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
