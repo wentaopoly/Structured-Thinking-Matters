@@ -350,8 +350,8 @@ paired item-level 复算：
 - Qwen3.5-27B revision、数据 hash、runtime 与解码设置全部冻结；
 - 每个 method/seed 使用完全相同的四-shard 硬件映射；
 - 每样本原子 checkpoint，300 秒周期 S3 sync，并要求成功的 final sync；
-- 2026-07-26 15:34 Europe/Paris 的可审计状态为
-  4 `SUCCEEDED`、4 `RUNNING`、16 resource-pending、0 authoritative
+- 2026-07-26 15:50 Europe/Paris 的可审计状态为
+  5 `SUCCEEDED`、4 `RUNNING`、15 resource-pending、0 authoritative
   inference failure。
 - 当前四个 H100 lane 分布为 BLCR 1、Petko 1、UAT 2；另有 UAT A100 1
   张运行独立 gold seed-52，Nextron 2 张 RTX 6000 Ada 运行 gold seed-42。
@@ -364,21 +364,24 @@ paired item-level 复算：
   队列。它不增加当前物理 GPU 数，但会在 seed-42 配对任务结束后维持两条
   已知 H100 lane 连续运行；旧 ID 已从 24-key authoritative map 排除。
 
-当前四个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
+当前五个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
 
 | Method | Seed | Shard | n | Accuracy | YES P | YES R | YES F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | baseline | 42 | 00 | 290 | 92.76% | 78.72% | 77.08% | 77.89% |
 | structured | 62 | 00 | 290 | 97.24% | 90.00% | 93.75% | 91.84% |
 | baseline | 42 | 01 | 290 | 92.07% | 84.21% | 65.31% | 73.56% |
+| structured | 42 | 01 | 290 | 96.21% | 89.58% | 87.76% | 88.66% |
 | structured | 42 | 03 | 291 | 96.56% | 87.50% | 82.35% | 84.85% |
 
 这些数字目前只能证明执行链和数据完整性，不能用于 method 间 paired gain：
 structured seed 62 与 baseline seed 42 不是配对比较，seed-42 baseline 也还缺
-shards 02/03。只有同一 method/seed 的四个 shard 都完成并按原始 1,162 ID
-确定性聚合后，才可加入 rebuttal 的 full-split seed 结论。
+shards 02/03。seed-42 shard-01 虽已形成同 seed、同硬件的 paired shard，
+但单个 weighted shard 仍不能替代 full split。只有同一 method/seed 的四个
+shard 都完成并按原始 1,162 ID 确定性聚合后，才可加入 rebuttal 的
+full-split seed 结论。
 
-自动聚合器当前报告 20 个缺失 shard key、0 个 invalid key、0 个 validation
+自动聚合器当前报告 19 个缺失 shard key、0 个 invalid key、0 个 validation
 error，且 `outcome_evidence=false`。它只有在六个 method/seed arm 均精确覆盖
 1,162 个冻结 ID 后才会计算 matched seed 与 three-seed 结果，因此运行中的
 partial shard 不会被误用为 rebuttal outcome。
@@ -393,6 +396,7 @@ partial shard 不会被误用为 rebuttal outcome。
 - [`full matched live status`](../rebuttal_20260726/full_seed_matched/LAUNCH_STATUS.md)
 - [`completed-shard validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1055Z.json)
 - [`fourth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1334Z.json)
+- [`fifth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1350Z.json)
 
 ## 6. Gemma / GPT inference-setting mismatch
 
