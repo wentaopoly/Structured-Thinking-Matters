@@ -1,6 +1,6 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 14:20 Europe/Paris.
+Last updated: 2026-07-26 15:00 Europe/Paris.
 
 ## Reviewer concern addressed
 
@@ -21,8 +21,8 @@ errors.
 
 - Host: Nextron `nx-10078964`
 - GPUs: 2 × NVIDIA RTX 6000 Ada Generation, tensor parallelism 2
-- Status at 13:50: the long-lived controller continues to emit 30-second
-  heartbeats; its runner log grew to 98,233 bytes at 11:50 UTC, the
+- Status at 15:00: the long-lived controller continues to emit 30-second
+  heartbeats; its runner log grew to 114,458 bytes at 12:56 UTC, the
   128-record tier remains active, and no fatal exit has been observed
 - Model: `Qwen/Qwen3.5-27B`
 - Revision:
@@ -41,9 +41,11 @@ errors.
   after a 16-record smoke; answer metrics are never used for tier selection
 - Selected tier: 128
 - Observed 16-record smoke time including model load: 2,542.9 seconds
-- Elapsed runtime at the latest check: approximately 5 hours 25 minutes
-- Expected remaining time from linear smoke scaling: approximately 2–3 hours
-- Predeclared conservative remaining bound: approximately 7.5 hours
+- Elapsed runtime at the latest check: approximately 6 hours 33 minutes
+- The earlier linear point estimate is no longer treated as a reliable ETA;
+  output-token length varies substantially across batches. The controller
+  remains live and the final tar is intentionally zero bytes until the
+  remote run exits and begins the one-pass result stream.
 - Deadline used by the predeclared rule: 2026-07-26 22:00 UTC
 
 Nextron's persistent root filesystem is full, so the run uses only a
@@ -80,12 +82,13 @@ Nextron seed-42 run.
   the predeclared 16-record smoke
 - Runtime: Python 3.11, vLLM 0.19.1, Transformers 5.8.0, BF16,
   `enforce_eager=True`, GPU-memory utilization 0.80
-- Status at 13:50: `RUNNING`; the locked Qwen3.5-27B revision and all 11
+- Status at 15:00: `RUNNING`; the locked Qwen3.5-27B revision and all 11
   weight shards loaded successfully; engine initialization completed with
-  50.22 GiB model memory and 11.69 GiB KV cache; all four 4-record Turn-1
-  smoke batches completed, the first predicted-graph Turn-2 batch completed,
-  and the second predicted-graph Turn-2 batch reached 3/4 prompts. No fatal
-  error is present in the live runner log
+  50.22 GiB model memory and 11.69 GiB KV cache. The complete 16-record
+  smoke produced `smoke_records.json` and froze the 128-record tier before
+  answer metrics were inspected; the full-tier stage is now processing
+  additional 4-record batches. No fatal error is present in the live runner
+  log
 - Physical observation: approximately 69.2 GiB allocated and 39% GPU
   utilization at the latest sample
 - Durability: strict S3 preflight succeeded; periodic and final S3 syncs are
@@ -102,11 +105,13 @@ The two earlier submission attempts are audit-only pre-inference failures:
 
 Both faults were corrected before v3 inference. Neither failed attempt
 generated gold-decomposition predictions or consumed an experimental seed.
-The A100 ETA will be tightened after its 16-record smoke produces the frozen
-runtime receipt. The early Turn-1 batches include several very long
-16,384-token generations, so the previous 8–14 hour provisional range is no
-longer conservative; until the receipt exists, the widened range is
-approximately 14–22 hours from launch.
+The measured smoke elapsed time, including model load and all smoke arms, is
+9,207.76 seconds. Its frozen p95 batch-normalized estimate gives a
+deliberately conservative 111,393-second bound for the n=128 tier. That
+bound is much wider than the earlier 14–22 hour provisional range because
+several 16,384-token generations are unusually long. It is an upper planning
+bound rather than a completion prediction; the live run is kept because
+stopping it would discard non-checkpointed full-tier computation.
 
 ## Automatic result collection and validation
 

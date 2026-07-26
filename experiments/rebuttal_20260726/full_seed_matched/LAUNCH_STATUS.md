@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 14:20 Europe/Paris.
+Last updated: 2026-07-26 15:00 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -43,13 +43,13 @@ Last updated: 2026-07-26 14:20 Europe/Paris.
   superseded Petko IDs are excluded from the authoritative 24-key map.
 - Composite logical state: 24 unique shard jobs; 3 succeeded, 4 running, 17
   waiting or pending, 0 inference failures in the authoritative attempts.
-- At the 13:49 progress check, the BLCR shard-03 seed-42 structured job had
-  started Turn-1 batch 209–224/291, while the Petko shard-01 seed-42
-  structured job had started Turn-1 batch 177–192/290. Both jobs remain
-  healthy; the latest periodic S3 summaries still report zero errors. At the
-  first post-migration audit, the two UAT jobs had reached baseline answer
-  batch 17–32/291 and structured Turn-1 batch 33–48/291, respectively, with
-  zero S3 errors.
+- At the 15:00 progress check, the latest visible logs place the BLCR
+  shard-03 seed-42 structured job in Turn 2 batch 161–176/291 and the Petko
+  shard-01 seed-42 structured job in Turn 2 batch 113–128/290. The UAT
+  seed-42 shard-02 baseline job had started answer batch 129–144/291, while
+  the matched structured job had started Turn-1 batch 193–208/291. All four
+  jobs remain healthy; every latest periodic S3 summary visible in the job
+  logs reports zero errors.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.
