@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 14:20 Europe/Paris.
+Snapshot time: 2026-07-26 14:43 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -46,3 +46,38 @@ validators pass.
 These exclusions do not remove any currently citable metric from the cloud
 snapshot. Every citable artifact is listed in
 `../rebuttal_20260725/final_evidence_index.json` and the checksum manifests.
+
+## Git synchronization state
+
+- target repository:
+  `https://github.com/wentaopoly/Structured-Thinking-Matters`;
+- repository visibility independently queried through the authenticated
+  GitHub API: `PRIVATE`;
+- authenticated permission: `ADMIN`;
+- local branch: `rebuttal/evidence-20260726`;
+- local snapshot commit:
+  `3a36285dc6996808e098d921d03369f90c4ed8de`;
+- remote branch at this checkpoint: absent.
+
+The authenticated receive-pack advertisement succeeds, but the enterprise
+network's `Zscaler/6.2` gateway rejects the first four-byte
+`git-receive-pack` POST with HTTP 403 under both HTTP/2 and HTTP/1.1. No pack
+body or experiment content reaches GitHub before the rejection. This is a
+network egress constraint, not a repository permission, branch-protection,
+secret-scan, or payload-size result.
+
+A verified portable Git bundle is created for transfer through an approved
+channel. Its exact commit, size, and SHA-256 are recorded in the external
+`.bundle.sha256` and `-UPLOAD.md` sidecars distributed with the bundle,
+rather than embedded here; this avoids a circular hash dependency whenever
+this status record is updated.
+
+From another machine with repository access and the bundle file:
+
+```bash
+shasum -a 256 -c Structured-Thinking-rebuttal-evidence-20260726.bundle.sha256
+git bundle verify /path/to/Structured-Thinking-rebuttal-evidence-20260726.bundle
+git fetch /path/to/Structured-Thinking-rebuttal-evidence-20260726.bundle \
+  rebuttal/evidence-20260726:rebuttal/evidence-20260726
+git push -u origin rebuttal/evidence-20260726
+```
