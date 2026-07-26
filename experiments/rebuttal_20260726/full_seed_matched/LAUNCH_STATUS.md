@@ -401,6 +401,33 @@ tests are `tests/test_guard_superseded_full_seed_jobs_20260726.py`, and its
 live receipt is `collected/superseded_guard_status.json`. This is a
 duplicate-compute safety control, not an outcome collector.
 
+## Fail-closed H100 tail rebalancing
+
+`scripts/plan_h100_tail_rebalance_20260726.py` is a read-only planner for
+moving a still-pending BLCR shard-00 or shard-03 logical key after another
+cluster has a genuinely free H100. It reads only the local authoritative
+collector and aggregate JSON files; it contains no HTTP client, Ray CLI,
+Kubernetes client, stop operation, or submit operation.
+
+With the current 10-valid/14-missing snapshot and zero free target H100s, it
+returns `WAIT_FOR_TARGET_H100_AND_RUN_ALL_LIVE_GATES`,
+`ready_to_submit=false`. Its first candidate is baseline seed 42 shard 03,
+`raysubmit_Q35H100S03V5CB42`, because that key alone completes the baseline
+seed-42 arm, the structured seed-42 arm is independently one shard from
+complete, and moving shard 03 lets the older BLCR shard-00 queue continue
+without duplicating it.
+
+The candidate ranking is not permission to migrate. Immediately before any
+future migration, the source must still be `PENDING` with no driver, actor,
+task, inference log marker, or S3 output; the target must expose an
+unreserved physical H100; the exact source ID must be stopped and confirmed
+`STOPPED` before exactly one replacement is submitted under a new campaign
+and empty S3 prefix; and the authoritative watcher plus 24-key uniqueness
+audit must be updated and pass. Four focused tests in
+`tests/test_plan_h100_tail_rebalance_20260726.py` verify candidate filtering,
+the shard-03 arm-completer ranking, zero-capacity fail-closed behavior, and
+that even a nominally free H100 never by itself authorizes submission.
+
 ## Timing
 
 The obsolete 45–60 hour A100 serial estimate no longer applies: every
