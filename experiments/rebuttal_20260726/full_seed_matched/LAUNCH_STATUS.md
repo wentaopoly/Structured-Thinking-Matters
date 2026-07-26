@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 18:13 Europe/Paris.
+Last updated: 2026-07-26 18:36 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -103,6 +103,17 @@ Last updated: 2026-07-26 18:13 Europe/Paris.
   (`raysubmit_ueQuJK5pTbq1x1fb`); Torch 2.10.0+cu128, vLLM 0.19.1 and
   Transformers 5.8.0 matched the runtime lock, and its distinct S3 prefix
   restored zero prior files.
+- At 18:36, all four active H100 jobs remained healthy and in Turn 1.
+  Conservative completed-batch boundaries were BLCR structured seed-52
+  shard-00 at 176/290, Petko structured seed-52 shard-01 at 112/290, UAT
+  structured seed-52 shard-02 at 272/291, and UAT structured seed-62
+  shard-02 at 64/291. Their latest periodic S3 summaries reported zero
+  errors, and filtered logs contained no fatal exception, traceback, or
+  OOM marker. These are execution-progress observations, not partial
+  outcome evidence. Based on the observed 5–7 minute Turn-1 batch cadence
+  and completed structured-job wall times, the lane-specific remaining
+  intervals are approximately 1–5.5 hours, with Turn-2 output length as the
+  main uncertainty.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.

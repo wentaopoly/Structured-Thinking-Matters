@@ -1,6 +1,6 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 17:43 Europe/Paris.
+Last updated: 2026-07-26 18:36 Europe/Paris.
 
 ## Reviewer concern addressed
 
@@ -115,15 +115,16 @@ Nextron seed-42 run.
   the predeclared 16-record smoke
 - Runtime: Python 3.11, vLLM 0.19.1, Transformers 5.8.0, BF16,
   `enforce_eager=True`, GPU-memory utilization 0.80
-- Status at 17:43: `RUNNING`; the locked Qwen3.5-27B revision and all 11
+- Status at 18:36: `RUNNING`; the locked Qwen3.5-27B revision and all 11
   weight shards loaded successfully; engine initialization completed with
   50.22 GiB model memory and 11.69 GiB KV cache. The complete 16-record
   smoke produced `smoke_records.json` and froze the 128-record tier before
-  answer metrics were inspected; the full-tier stage is now processing
-  additional 4-record batches. No fatal error is present in the live runner
-  log
-- Physical observation: approximately 69.6 GiB allocated and 33–39% GPU
-  utilization at recent samples
+  answer metrics were inspected; the full-tier stage is still running.
+  The runner had been alive for approximately 6 hours 27 minutes, and no
+  terminal `results.json` was present. The Ray log does not expose reliable
+  per-record progress, so no record-completion count is inferred
+- Physical observation at 18:35: approximately 69.6 GiB allocated and 83%
+  GPU utilization
 - Durability: strict S3 preflight succeeded; periodic and final S3 syncs are
   required by the runner before completion is accepted
 - Local launch manifest:
@@ -172,6 +173,11 @@ were reassigned to a third frozen n=128 decomposition:
   waits for the existing PID to end naturally. It neither signals nor
   restarts the runner. It will stream the required terminal artifacts,
   runner log, and an explicit transport-salvage manifest to a distinct tar.
+- at 18:36, the same runner PID remained alive after approximately 1 hour
+  47 minutes; both GPUs were still at 100% utilization with 44,440/49,140
+  MiB used. The observed runner log grew from 43,991 to 44,929 bytes over
+  the preceding minutes. Three nonterminal output files were present, but
+  the required terminal artifact set was not yet complete.
 
 The launch contract is
 `nextron_seed62_tp2_n128.launch.json`. This run is not mixed into the TP=1
