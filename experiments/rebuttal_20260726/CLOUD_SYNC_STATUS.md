@@ -87,11 +87,12 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 16 validated
-shards, zero invalid or unreachable jobs, and eight keys not yet validated.
-Five keys are executing on H100s, one Petko successor is queued behind its
-same-GPU predecessor, and two pre-inference failed keys await the next freed
-H100s. Baseline seed 42 is the first complete arm, with full-dataset
+At snapshot time, the authoritative 24-job full-seed matrix has 17 validated
+shards, zero invalid or unreachable jobs, and seven keys not yet validated.
+Five keys are executing on H100s, including the Petko structured seed-62
+shard-01 successor that started immediately after its baseline predecessor;
+two pre-inference failed keys await the next freed H100s. Baseline seed 42 is
+the first complete arm, with full-dataset
 accuracy 0.925990 and YES F1 0.745562. The multi-arm aggregate remains
 `outcome_evidence=false` until all 24 shards pass. The
 Nextron seed-42 n=128 gold replication is complete and validated; the

@@ -1,15 +1,23 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 22:38 Europe/Paris.
+Last updated: 2026-07-26 23:30 Europe/Paris.
 
-## Current validated snapshot at 22:38 Europe/Paris
+## Current validated snapshot at 23:30 Europe/Paris
 
-- The read-only collector now reports **16/24 valid**, zero invalid and eight
+- The read-only collector now reports **17/24 valid**, zero invalid and seven
   still missing/running logical keys. Baseline seed 42 is the first complete
   1,162-record arm; it has 92.59897% accuracy and 74.55621% YES F1. This
   single complete arm is not a matched method gain, so the aggregate remains
   `outcome_evidence=false`.
-- Two additional baseline shards completed with exit code zero, complete
+- Petko baseline seed 62 shard 01 has additionally completed with exit code
+  zero, complete frozen-row reconstruction and an error-free final S3 receipt:
+  93.79310% accuracy, 80.00000% YES F1, 87.80488% YES precision and
+  73.46939% YES recall over 290 frozen rows. It is hash-chained in
+  `collected/validation_manifest_20260726T2130Z.json`, bringing the cumulative
+  validated count from 16 to 17. Its same-card successor, structured seed 62
+  shard 01, immediately entered `RUNNING`; this Petko H100 is therefore not
+  free.
+- Two earlier baseline shards completed with exit code zero, complete
   frozen-row reconstruction and error-free final S3 receipts:
   baseline seed 62 shard 02 obtained 93.12715% accuracy and 77.27273% YES F1;
   baseline seed 42 shard 03 obtained 93.47079% accuracy and 71.64179% YES F1.
@@ -24,7 +32,7 @@ Last updated: 2026-07-26 22:38 Europe/Paris.
   `RUNNING`, and direct observation shows the H100 at 100% utilization with
   approximately 73.4 GiB allocated.
 - Five full-seed H100 jobs are executing: two on BLCR, two on UAT and one on
-  Petko. Petko structured seed 62 shard 01 remains resource-pending. The two
+  Petko. Petko structured seed 62 shard 01 is now running. The two
   remaining failed source keys (`baseline:62:0` and `structured:62:3`) failed
   before inference and will receive one-for-one replacements when a full-seed
   H100 lane is next released.
@@ -534,13 +542,13 @@ audit must be updated and pass. Four focused tests in
 the shard-03 arm-completer ranking, zero-capacity fail-closed behavior, and
 that even a nominally free H100 never by itself authorizes submission.
 
-## Resource snapshot at 23:10 Europe/Paris
+## Resource snapshot at 23:30 Europe/Paris
 
-The authoritative full-seed matrix remains 16/24 valid, with zero invalid or
-unreachable jobs and eight logical keys not yet validated. Five H100s are
+The authoritative full-seed matrix is now 17/24 valid, with zero invalid or
+unreachable jobs and seven logical keys not yet validated. Five H100s are
 executing full-seed work: two BLCR, two UAT, and one Petko. The Petko
-structured seed-62 shard-01 successor remains queued behind the baseline
-shard on the same physical H100. Two failed logical keys, baseline seed-62
+structured seed-62 shard-01 successor began running immediately after its
+baseline predecessor completed. Two failed logical keys, baseline seed-62
 shard-00 and structured seed-62 shard-03, will be assigned to the next
 validated free H100 without duplicating an active key.
 

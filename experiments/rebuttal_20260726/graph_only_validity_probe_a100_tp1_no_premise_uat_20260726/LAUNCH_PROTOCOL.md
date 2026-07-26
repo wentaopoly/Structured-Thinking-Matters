@@ -1,6 +1,6 @@
 # A100 TP1 graph-only, no-premise UAT
 
-## Live execution status at 2026-07-26 22:38 Europe/Paris
+## Live execution status at 2026-07-26 23:32 Europe/Paris
 
 - Authoritative running job:
   `raysubmit_GraphOnlyNP0A100V3`, campaign
@@ -14,8 +14,10 @@
   attempt produced admissible samples or outcome evidence.
 - v3 invokes the hash-pinned hook through the pinned Python interpreter and
   fixes `CC`/`CXX` to the verified conda-forge toolchain. Its first actual
-  inference batches are visible in the Ray log. Shard 1 remains unsubmitted;
-  no single shard may be interpreted as an experimental result.
+  inference batches are visible in the Ray log. At this snapshot it has
+  completed 44/288 raw tasks, with all 44/44 parsed. The complementary BLCR
+  shard is also running and producing parsed outputs; no single shard may be
+  interpreted as an experimental result.
 - Runtime provenance note: the frozen environment still exports the legacy
   `VLLM_USE_V1=0` request used by the related runs, but vLLM 0.19.1 explicitly
   logs that this variable is unknown and initializes a V1 engine. The actual
@@ -122,12 +124,12 @@ Estimated wall-clock time on two A100/TP1 shards: roughly 1.5–5 hours, dominat
 
 ## Live two-shard expansion
 
-At 2026-07-26 23:18 Europe/Paris, UAT `shard0of2`
-(`raysubmit_GraphOnlyNP0A100V3`) remained `RUNNING` with 40/288 raw tasks
-completed and 40/40 parsed. The complementary BLCR A100 `shard1of2`
+At 2026-07-26 23:32 Europe/Paris, UAT `shard0of2`
+(`raysubmit_GraphOnlyNP0A100V3`) remained `RUNNING` with 44/288 raw tasks
+completed and 44/44 parsed. The complementary BLCR A100 `shard1of2`
 (`raysubmit_GraphOnlyNP1BlcrA100V2`) had also reached `RUNNING`, reused its
-hash-verified fixed-revision cache, passed frozen-shard preparation, and
-entered eager vLLM model initialization.
+hash-verified fixed-revision cache, passed frozen-shard preparation and eager
+vLLM model initialization, and recorded 4/288 raw tasks with all 4/4 parsed.
 
 The second shard changes no frozen sample, prompt, decoder, model revision or
 hardware class. It shortens wall time by assigning disjoint whole triplets to

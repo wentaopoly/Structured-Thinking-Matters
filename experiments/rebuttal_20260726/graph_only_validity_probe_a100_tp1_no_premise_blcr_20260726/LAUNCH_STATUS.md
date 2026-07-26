@@ -1,6 +1,6 @@
 # BLCR A100 graph-only no-premise shard-1 status
 
-Snapshot: 2026-07-26 23:18 Europe/Paris.
+Snapshot: 2026-07-26 23:29 Europe/Paris.
 
 This is the complementary `shard1of2` for the frozen 192-triplet
 validity-preserving graph-only probe. It uses the same Qwen3.5-27B revision,
@@ -12,6 +12,10 @@ and physical cluster differ.
 - Campaign:
   `qwen35-graph-only-no-premise-20260726-v2-blcr-a100-shard1of2`
 - State after submission: `RUNNING`
+- First durable inference progress: 4/288 raw tasks completed and all 4/4
+  parsed at `2026-07-26T21:28:59Z`. This confirms that the corrected v2 job
+  has passed model initialization and is producing usable outputs; it is not
+  yet a completed or citable result.
 - Hardware: NVIDIA A100 80GB PCIe, one GPU, TP=1
 - Frozen work: 96 triplets / 288 model calls
 - Local and remote source-package SHA-256:
@@ -35,8 +39,8 @@ non-evidence. The bootstrap now calls `prepare` before writing its
 attestation; a focused ordering regression test passes. The v2 package and
 remote copy were independently hash-checked, use a new campaign/submission
 ID/S3 prefix, and reuse the already attested model cache. At this snapshot v2
-had acquired the A100, passed `prepare`, and entered eager vLLM model
-initialization.
+had acquired the A100, passed `prepare` and eager vLLM model initialization,
+and recorded its first four parsed inference outputs.
 
 The A100 was initially scheduler-reserved but physically idle. A fail-closed
 audit showed that the reservation came from six JobSupervisor actors

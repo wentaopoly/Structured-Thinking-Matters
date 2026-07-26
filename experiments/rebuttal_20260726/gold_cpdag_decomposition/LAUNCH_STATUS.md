@@ -1,15 +1,19 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 23:18 Europe/Paris.
+Last updated: 2026-07-26 23:32 Europe/Paris.
 
 ## Current execution and speculative-race status
 
 - UAT seed-52 A100 (`raysubmit_GoldA100S52V3`) remains `RUNNING`; no terminal
   n=128 artifact is yet available, so the collector correctly keeps it
-  non-evidence. An exact progress-bar audit at 23:18 found approximately 24
-  completed four-prompt model batches and the next batch in progress out of 96 pre-retry
-  smoke-plus-tier batch slots. The earlier 33/96 estimate counted repeated
-  terminal progress-bar renderings and is superseded. Batch durations are
+  non-evidence. A conservative progress-bar audit at 23:32 found 36/96
+  completed model-chat batches (37.5%). The audit counts only complete
+  `Rendering conversations ... 4/4` markers; generic tqdm completion and
+  `Processed prompts` lines can repeat and are excluded. The 96 maximum is
+  128 records / batch size 4 × up to three model phases (Turn 1,
+  predicted-graph Turn 2 and gold-graph Turn 2); predicted phases may be
+  skipped when graph materialization fails, so this is a model-batch progress
+  indicator, not 36 complete record batches. Batch durations are
   highly variable because some generations approach the long token cap, so
   the H100 race remains useful rather than redundant.
 - Nextron seed-62 remains active on the same two RTX 6000 Ada GPUs under the

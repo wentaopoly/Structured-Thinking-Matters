@@ -449,16 +449,16 @@ paired item-level 复算：
 - Qwen3.5-27B revision、数据 hash、runtime 与解码设置全部冻结；
 - 每个 method/seed 使用完全相同的四-shard 硬件映射；
 - 每样本原子 checkpoint，300 秒周期 S3 sync，并要求成功的 final sync；
-- 2026-07-26 22:38 Europe/Paris 的可审计状态为
-  16 个完成且严格验证、5 个正在运行、1 个 resource-pending；另有 2 个
+- 2026-07-26 23:30 Europe/Paris 的可审计状态为
+  17 个完成且严格验证、5 个正在运行；另有 2 个
   pre-inference resource-wait 失败的 logical key 等待一对一 H100
   replacement。失败源没有生成可用预测，当前映射没有重复 logical key。
-- 当前五个 H100 lane 分布为 BLCR 2、Petko 1、UAT 2；另有两张 UAT A100
-  分别运行独立 gold seed-52 和冻结的 no-premise valid-graph probe。
+- 当前五个 H100 lane 分布为 BLCR 2、Petko 1、UAT 2；另有三张 A100：
+  一张 UAT A100 运行独立 gold seed-52，一张 UAT A100 和一张 BLCR A100
+  分别运行冻结 no-premise valid-graph probe 的互补分片。
   Nextron 的 gold seed-42 n=128 已完成并通过独立验证，其两张 RTX 6000 Ada
-  已立即用于独立 gold seed-62。当前合计 **9 张 GPU** 在运行本项目；
-  第二张 UAT A100 上的
-  valid-graph probe shard 0，不是 full-seed 或 gold 的重复作业；
+  已立即用于独立 gold seed-62。当前合计 **10 张 GPU** 被本项目占用或
+  保留；两个 valid-graph probe 分片不是 full-seed 或 gold 的重复作业；
   BLCR/UAT 的外部 placement group 不计入。
 - UAT 新增的两个 H100 只接管了当时尚未产生样本的 seed-42 shard-02
   baseline/structured 配对任务，旧 Petko ID 已成功 stop 并从 authoritative
@@ -468,7 +468,7 @@ paired item-level 复算：
   队列。它不增加当前物理 GPU 数，但会在 seed-42 配对任务结束后维持两条
   已知 H100 lane 连续运行；旧 ID 已从 24-key authoritative map 排除。
 
-当前十六个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
+当前十七个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
 
 | Method | Seed | Shard | n | Accuracy | YES P | YES R | YES F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -488,6 +488,7 @@ paired item-level 复算：
 | structured | 62 | 02 | 291 | 94.50% | 82.35% | 85.71% | 84.00% |
 | baseline | 62 | 02 | 291 | 93.13% | 87.18% | 69.39% | 77.27% |
 | baseline | 42 | 03 | 291 | 93.47% | 72.73% | 70.59% | 71.64% |
+| baseline | 62 | 01 | 290 | 93.79% | 87.80% | 73.47% | 80.00% |
 
 这些数字目前只能证明执行链和数据完整性，不能用于最终 method 间 paired gain。
 baseline seed 42 已首次形成完整 1,162-record arm（accuracy 92.59897%，YES
