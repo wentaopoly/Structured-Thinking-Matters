@@ -87,7 +87,7 @@ snapshot. Every citable artifact is listed in
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
 - latest immutable experiment-evidence payload commit:
-  `d6b500cf42024d1de73c73e1e6c9c38b921daee2`;
+  `121dfe4b64e0dee7b46395b87bc894dc7c2583e9`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
