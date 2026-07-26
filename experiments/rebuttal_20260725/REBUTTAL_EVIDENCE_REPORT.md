@@ -449,8 +449,8 @@ paired item-level 复算：
 - Qwen3.5-27B revision、数据 hash、runtime 与解码设置全部冻结；
 - 每个 method/seed 使用完全相同的四-shard 硬件映射；
 - 每样本原子 checkpoint，300 秒周期 S3 sync，并要求成功的 final sync；
-- 2026-07-26 18:13 Europe/Paris 的可审计状态为
-  10 `SUCCEEDED`、4 `RUNNING`、10 resource-pending、0 authoritative
+- 2026-07-26 20:12 Europe/Paris 的可审计状态为
+  11 `SUCCEEDED`、4 `RUNNING`、9 resource-pending、0 authoritative
   inference failure。
 - 当前四个 H100 lane 分布为 BLCR 1、Petko 1、UAT 2；另有 UAT A100 1
   张运行独立 gold seed-52。Nextron 的 gold seed-42 n=128 已完成并通过
@@ -465,7 +465,7 @@ paired item-level 复算：
   队列。它不增加当前物理 GPU 数，但会在 seed-42 配对任务结束后维持两条
   已知 H100 lane 连续运行；旧 ID 已从 24-key authoritative map 排除。
 
-当前十个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
+当前十一个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
 
 | Method | Seed | Shard | n | Accuracy | YES P | YES R | YES F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -479,6 +479,7 @@ paired item-level 复算：
 | baseline | 62 | 03 | 291 | 94.50% | 82.14% | 67.65% | 74.19% |
 | baseline | 52 | 01 | 290 | 94.14% | 88.10% | 75.51% | 81.32% |
 | baseline | 52 | 02 | 291 | 93.81% | 87.80% | 73.47% | 80.00% |
+| structured | 52 | 02 | 291 | 93.13% | 78.43% | 81.63% | 80.00% |
 
 这些数字目前只能证明执行链和数据完整性，不能用于 method 间 paired gain：
 structured seed 62 与 baseline seed 42 不是配对比较，seed-42 baseline 仍缺

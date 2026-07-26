@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 19:46 Europe/Paris.
+Snapshot time: 2026-07-26 20:12 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -46,6 +46,10 @@ still pending.
 - the tenth validated full-seed shard, baseline seed-52 shard-02, with
   291 rowwise predictions, strict final-S3 validation, and a hash-linked
   incremental manifest;
+- the eleventh validated full-seed shard, structured seed-52 shard-02, with
+  291 rowwise predictions, 271 correct predictions, strict final-S3
+  validation, and the hash-linked
+  `validation_manifest_20260726T1812Z.json`;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
 - the running UAT A100 seed-52 fixed-tier n=128 launch contract, completed
@@ -55,7 +59,7 @@ still pending.
   provenance, and fail-closed terminal archive collector;
 - the complete full-1,162 symbolic query-level generated-graph/Turn-2
   decomposition, provenance audit, row-level output, script, and tests;
-- all ten currently validated full-seed shard payloads;
+- all eleven currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
@@ -71,14 +75,18 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 10 validated
-shards, 4 running jobs, 10 pending jobs, 0 invalid jobs, 14 missing shard
+At snapshot time, the authoritative 24-job full-seed matrix has 11 validated
+shards, 4 running jobs, 9 pending jobs, 0 invalid jobs, 13 missing shard
 keys, and no complete method/seed arm. Therefore its aggregate
 `outcome_evidence=false`. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 and Nextron seed-62 replications remain running
 and will be added only after the same declared validator passes. Current
-project allocation is 4 H100 + 1 A100 + 2 RTX 6000 Ada = 7 GPUs.
+project allocation is 4 H100 + 1 A100 + 2 RTX 6000 Ada = 7 active GPUs.
+The three Ray clusters expose six physical H100s in total: four run this
+campaign and two are reserved by external placement-group work; none is
+currently free. A second UAT A100 is physically idle but is not mixed into
+the frozen all-H100 full-seed matrix.
 
 ## Deliberate exclusions
 

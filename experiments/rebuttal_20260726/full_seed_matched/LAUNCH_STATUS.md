@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 18:45 Europe/Paris.
+Last updated: 2026-07-26 20:12 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -119,6 +119,17 @@ Last updated: 2026-07-26 18:45 Europe/Paris.
   started Turn-2 batch 33–48/291, conservatively confirming 32 completed
   Turn-2 answers. No fatal marker was present. This phase transition does
   not change the 10-valid/4-running/10-pending outcome boundary.
+- At 20:03, that UAT structured seed-52 shard-02 job
+  (`raysubmit_bah67x46QGw1gRYA`) completed all 291 records, exited zero,
+  and passed independent frozen-row reconstruction, binary-prediction,
+  immutable-model, recomputed-metric, and final `success_final` S3 checks.
+  It produced 271/291 correct predictions (93.1271% accuracy), with
+  YES precision/recall/F1 78.43/81.63/80.00%. Its hash-linked cumulative
+  manifest is `collected/validation_manifest_20260726T1812Z.json`. The
+  released UAT H100 was immediately taken by canonical baseline seed-62
+  shard-02 (`raysubmit_brip1ACFQZ3F9vjD`), so no idle H100 interval or
+  duplicate submission was created. The current boundary is therefore
+  11 valid, 4 running, 9 pending, 0 invalid, and still no complete arm.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.
@@ -409,7 +420,7 @@ cluster has a genuinely free H100. It reads only the local authoritative
 collector and aggregate JSON files; it contains no HTTP client, Ray CLI,
 Kubernetes client, stop operation, or submit operation.
 
-With the current 10-valid/14-missing snapshot and zero free target H100s, it
+With the current 11-valid/13-missing snapshot and zero free target H100s, it
 returns `WAIT_FOR_TARGET_H100_AND_RUN_ALL_LIVE_GATES`,
 `ready_to_submit=false`. Its first candidate is baseline seed 42 shard 03,
 `raysubmit_Q35H100S03V5CB42`, because that key alone completes the baseline
