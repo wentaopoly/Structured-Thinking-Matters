@@ -396,7 +396,7 @@ keys, and no complete arm:
 `collected/full_seed_aggregate_status.json`.
 
 The exact superseded-job guard is
-`scripts/guard_superseded_full_seed_jobs_20260726.py`; its three focused
+`scripts/guard_superseded_full_seed_jobs_20260726.py`; its four focused
 tests are `tests/test_guard_superseded_full_seed_jobs_20260726.py`, and its
 live receipt is `collected/superseded_guard_status.json`. This is a
 duplicate-compute safety control, not an outcome collector.

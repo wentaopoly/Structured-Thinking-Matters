@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import sys
 import unittest
 from pathlib import Path
 
@@ -10,6 +12,13 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 
+WATCH_SCRIPT = ROOT / "scripts" / "watch_full_seed_ray_jobs.py"
+WATCH_SPEC = importlib.util.spec_from_file_location("full_seed_watch", WATCH_SCRIPT)
+WATCH_MODULE = importlib.util.module_from_spec(WATCH_SPEC)
+assert WATCH_SPEC.loader is not None
+sys.modules[WATCH_SPEC.name] = WATCH_MODULE
+WATCH_SPEC.loader.exec_module(WATCH_MODULE)
+
 
 class SupersededGuardTests(unittest.TestCase):
     def test_scope_is_exact_and_unique(self):
@@ -20,6 +29,47 @@ class SupersededGuardTests(unittest.TestCase):
         self.assertEqual(sum(job["cluster"] == "blcr" for job in jobs), 12)
         self.assertEqual(sum(job["cluster"] == "petko" for job in jobs), 6)
         self.assertTrue(all(job["dashboard"] in {"http://127.0.0.1:18267", "http://127.0.0.1:18268"} for job in jobs))
+
+    def test_allowlist_matches_frozen_manifests_and_excludes_authoritative_jobs(self):
+        evidence_dir = (
+            ROOT / "experiments" / "rebuttal_20260726" / "full_seed_matched"
+        )
+        origin = json.loads(
+            (
+                evidence_dir
+                / "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head.launch.json"
+            ).read_text()
+        )
+        petko = json.loads(
+            (
+                evidence_dir
+                / "qwen35-attested-fullid-fc05daec-20260726-v4b-petko-h100.launch.json"
+            ).read_text()
+        )
+        expected_blcr = {
+            job["submission_id"]
+            for job in origin["jobs"]
+            if int(job["shard"]) in {1, 2}
+        }
+        expected_petko = {
+            job["submission_id"]
+            for job in petko["jobs"]
+            if int(job["shard"]) == 2
+        }
+        actual_blcr = {
+            job["submission_id"]
+            for job in MODULE.SUPERSEDED_JOBS
+            if job["cluster"] == "blcr"
+        }
+        actual_petko = {
+            job["submission_id"]
+            for job in MODULE.SUPERSEDED_JOBS
+            if job["cluster"] == "petko"
+        }
+        authoritative = {job.submission_id for job in WATCH_MODULE.JOBS}
+        self.assertEqual(actual_blcr, expected_blcr)
+        self.assertEqual(actual_petko, expected_petko)
+        self.assertTrue((actual_blcr | actual_petko).isdisjoint(authoritative))
 
     def test_enforce_stops_only_pending_or_running(self):
         calls = []
