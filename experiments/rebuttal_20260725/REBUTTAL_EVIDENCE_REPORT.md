@@ -9,7 +9,7 @@
 | 审稿关切 | 当前状态 | 最有用的证据 |
 |---|---|---|
 | scramble 可能生成无效 CPDAG，因此存在 validity confound | **已直接解决（A）** | 新的 192 组 validity-preserving graph-only probe；所有原图、反事实图和序列化控制均经 oracle 验证 |
-| Turn 1 构图错误与 Turn 2 读图错误没有拆开 | **已直接解决（A）** | 新的 matched gold-CPDAG n=64 分解实验：61 个 paired Turn-2 答案逐项相同，差异来自 3 个 Turn-1 coverage failure |
+| Turn 1 构图错误与 Turn 2 读图错误没有拆开 | **已直接解决（A）** | matched gold-CPDAG n=64 与新完成 n=128：n=128 的 paired 117 accuracy 相同，净 all-record gain 来自 10 个 Turn-1 coverage cases；gold Turn 2 仍有 5/128 errors |
 | YES 类别 precision / recall 未报告，提升可能只是多预测 YES | **数字已解决（B）** | 主结果 precision 81.51%→88.37%，recall 66.11%→84.44%；两者同时改善 |
 | seed 42 是否特殊；三 seed 波动较大 | **部分解决；新 A 级 full run 进行中（A/B/C）** | 完整 split 的历史向量可复算，另有 n=6 balanced-200；新的 3 seeds × 2 methods × 4 shards matched campaign 已启动，但完成前不能引用 full-run 结论 |
 | headline gain 是否超过随机 seed 方差 | **部分解决；新 A 级 full run 进行中（A/B/C）** | 历史 seed 42/62 的 paired item-level 结果均为正；新的完整三-seed 配对矩阵正在运行，但 item bootstrap 和未完成 shard 都不能替代最终 across-seed uncertainty |
@@ -199,27 +199,53 @@ generation 明显提高了总体可解析和 graph-valid coverage，但没有把
 - full-1162 E5/L3 是保存完整图的 legacy 产物，缺少本次冻结实验级别的
   immutable revision 和运行 provenance，证据等级低于新 n=64 审计。
 
-### 3.6 两个 n=128 gold replication（运行中，尚非 outcome evidence）
+### 3.6 n=128 replication：seed 42 已完成，seed 52 运行中
 
-为降低 n=64、单 seed 分解的偶然性，当前另有两个预先固定为 n=128 的独立
-replication：
+Nextron seed-42 replication 已完成。最终 tar 仅在远端进程正常退出后才开始
+一次性传输；collector 拒绝绝对路径、`..`、links、devices 和重复 tar
+成员，并在临时目录中验证 exact frozen 128-ID order、dataset/oracle hash、
+model revision、summary bookkeeping 和全部 answer。独立 validator 报告
+`outcome_evidence=true`、0 validation error，因此下面数字是 A 级结果。
 
-- Nextron：seed 42，2 × RTX 6000 Ada，TP=2；13:50 Europe/Paris 时
-  controller 仍每 30 秒 heartbeat，runner log 为 98,233 bytes，无 fatal；
-- UAT：seed 52，1 × A100 80GB，TP=1，eager mode；四个 Turn-1 smoke batch
-  全部完成，第二个 predicted-graph Turn-2 batch 已到 3/4，无 fatal。
+coverage 与 all-record fail-closed accuracy：
 
-两个 run 都由 60 秒只读 collector 监控。Nextron 只有在最终 tar 非零且完整时
-才会解包；UAT 在 Ray `SUCCEEDED`、exit code 0 前只做 HTTP GET。tar 在写入前
-会拒绝绝对路径、`..`、links、devices 和重复成员；候选目录还必须通过冻结
-n=128 ID 顺序、dataset/oracle hash、model revision、summary bookkeeping 与
-完整 answer 的独立 validator，且 `outcome_evidence=true`，才会原子发布。因而
-当前进度不能被引用为结果，完成后也不会未经验证直接进入本报告。
+| Arm | Graph / answer coverage | Accuracy on all 128 |
+|---|---:|---:|
+| Predicted graph | 117/128 = 91.41% | 113/128 = **88.28%** |
+| Gold graph | 128/128 = 100% | 123/128 = **96.09%** |
+
+gold 的描述性差值为 +7.81 pp，但普通分类指标必须限制在实际有两个答案的
+117 个 paired records：
+
+| Arm on paired 117 | Accuracy | Macro-F1 | YES P | YES R | YES F1 |
+|---|---:|---:|---:|---:|---:|
+| Predicted graph | 96.58% | 96.05% | 97.22% | 92.11% | 94.59% |
+| Gold graph | 96.58% | 96.10% | 94.74% | 94.74% | 94.74% |
+
+117 个 paired answers 中 115 个相同、2 个不同，其中一个 gold rescue、一个
+gold degradation。all-128 correctness transition 为：both-correct 112、
+both-wrong-or-unparsed 4、gold rescue 11、gold degradation 1。11 个 rescue
+中 10 个来自 predicted graph 缺失；唯一 paired rescue 被唯一 paired
+degradation 抵消。因此，本批次的净提升来自 Turn-1 coverage，而不是 gold
+内容改变已有 Turn-2 判断的净收益。与此同时，gold arm 仍有 5/128 错误，
+所以不能声称 Turn 2 graph querying 已解决。
+
+Turn-1 层面，117/128 graph well-formed，97/128 与规范化 gold graph
+exact-match，31/128 满足预先定义的 construction-error 条件。冻结集还包含
+benchmark idx 984：官方标签 YES、独立 MEC solver 为 NO。主表保留官方标签；
+validator 同时保存排除此项的 sensitivity view，不进行静默重标。
+
+UAT seed-52 replication 仍在 1 × A100 80GB、TP=1、eager mode 下运行。其
+16-record smoke 已完成并在查看 answer metric 前固定 n=128；full-tier 使用
+4-record batches 持续前进，无 fatal。它在 Ray `SUCCEEDED`、exit code 0、
+最终 S3 sync 以及同一 n=128 validator 全部通过前仍不是 outcome evidence。
 
 执行与验证路径：
 
 - [`live gold run status`](../rebuttal_20260726/gold_cpdag_decomposition/LAUNCH_STATUS.md)
 - [`atomic collection state`](../rebuttal_20260726/gold_cpdag_decomposition/collected/live_gold_collection_status.json)
+- [`validated Nextron n=128 artifacts`](../rebuttal_20260726/gold_cpdag_decomposition/collected/nextron_seed42)
+- [`independent n=128 reporting audit`](../rebuttal_20260726/gold_cpdag_decomposition/collected/nextron_seed42_validation.json)
 - [`read-only collector`](../../scripts/watch_gold_cpdag_runs_20260726.py)
 - [`collector tests`](../../tests/test_watch_gold_cpdag_runs_20260726.py)
 - [`n=128 offline validator`](../../analysis/validate_gold_cpdag_decomposition_20260726.py)
@@ -324,8 +350,8 @@ paired item-level 复算：
 - Qwen3.5-27B revision、数据 hash、runtime 与解码设置全部冻结；
 - 每个 method/seed 使用完全相同的四-shard 硬件映射；
 - 每样本原子 checkpoint，300 秒周期 S3 sync，并要求成功的 final sync；
-- 2026-07-26 14:20 Europe/Paris 的可审计状态为
-  3 `SUCCEEDED`、4 `RUNNING`、17 resource-pending、0 authoritative
+- 2026-07-26 15:34 Europe/Paris 的可审计状态为
+  4 `SUCCEEDED`、4 `RUNNING`、16 resource-pending、0 authoritative
   inference failure。
 - 当前四个 H100 lane 分布为 BLCR 1、Petko 1、UAT 2；另有 UAT A100 1
   张运行独立 gold seed-52，Nextron 2 张 RTX 6000 Ada 运行 gold seed-42。
@@ -333,21 +359,26 @@ paired item-level 复算：
 - UAT 新增的两个 H100 只接管了当时尚未产生样本的 seed-42 shard-02
   baseline/structured 配对任务，旧 Petko ID 已成功 stop 并从 authoritative
   映射排除，因此没有重复计算或跨方法硬件不配对。
+- 随后又把仍为 `PENDING`、未产生 driver output 的 seed-52/62 shard-02
+  baseline/structured 四个 Petko successor 先成功 stop，再排入相同 UAT H100
+  队列。它不增加当前物理 GPU 数，但会在 seed-42 配对任务结束后维持两条
+  已知 H100 lane 连续运行；旧 ID 已从 24-key authoritative map 排除。
 
-当前三个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
+当前四个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
 
 | Method | Seed | Shard | n | Accuracy | YES P | YES R | YES F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | baseline | 42 | 00 | 290 | 92.76% | 78.72% | 77.08% | 77.89% |
 | structured | 62 | 00 | 290 | 97.24% | 90.00% | 93.75% | 91.84% |
 | baseline | 42 | 01 | 290 | 92.07% | 84.21% | 65.31% | 73.56% |
+| structured | 42 | 03 | 291 | 96.56% | 87.50% | 82.35% | 84.85% |
 
 这些数字目前只能证明执行链和数据完整性，不能用于 method 间 paired gain：
 structured seed 62 与 baseline seed 42 不是配对比较，seed-42 baseline 也还缺
 shards 02/03。只有同一 method/seed 的四个 shard 都完成并按原始 1,162 ID
 确定性聚合后，才可加入 rebuttal 的 full-split seed 结论。
 
-自动聚合器当前报告 21 个缺失 shard key、0 个 invalid key、0 个 validation
+自动聚合器当前报告 20 个缺失 shard key、0 个 invalid key、0 个 validation
 error，且 `outcome_evidence=false`。它只有在六个 method/seed arm 均精确覆盖
 1,162 个冻结 ID 后才会计算 matched seed 与 three-seed 结果，因此运行中的
 partial shard 不会被误用为 rebuttal outcome。
@@ -361,6 +392,7 @@ partial shard 不会被误用为 rebuttal outcome。
 - [`balanced-200 summary`](../qwen35-best-temp-seeds-summary.json)
 - [`full matched live status`](../rebuttal_20260726/full_seed_matched/LAUNCH_STATUS.md)
 - [`completed-shard validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1055Z.json)
+- [`fourth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1334Z.json)
 
 ## 6. Gemma / GPT inference-setting mismatch
 

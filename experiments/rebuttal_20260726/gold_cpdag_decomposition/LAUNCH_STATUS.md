@@ -1,6 +1,6 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 15:00 Europe/Paris.
+Last updated: 2026-07-26 15:40 Europe/Paris.
 
 ## Reviewer concern addressed
 
@@ -21,9 +21,12 @@ errors.
 
 - Host: Nextron `nx-10078964`
 - GPUs: 2 × NVIDIA RTX 6000 Ada Generation, tensor parallelism 2
-- Status at 15:00: the long-lived controller continues to emit 30-second
-  heartbeats; its runner log grew to 114,458 bytes at 12:56 UTC, the
-  128-record tier remains active, and no fatal exit has been observed
+- Status at 15:38: complete and independently validated. The controller
+  streamed a nonzero final tar only after the remote run exited. The
+  read-only collector rejected unsafe tar members, validated the exact
+  frozen 128-ID order, hashes, complete answers and summary bookkeeping,
+  then atomically published the canonical directory with
+  `outcome_evidence=true` and zero validation errors
 - Model: `Qwen/Qwen3.5-27B`
 - Revision:
   `fc05daec18b0a78c049392ed2e771dde82bdf654`
@@ -41,11 +44,9 @@ errors.
   after a 16-record smoke; answer metrics are never used for tier selection
 - Selected tier: 128
 - Observed 16-record smoke time including model load: 2,542.9 seconds
-- Elapsed runtime at the latest check: approximately 6 hours 33 minutes
-- The earlier linear point estimate is no longer treated as a reliable ETA;
-  output-token length varies substantially across batches. The controller
-  remains live and the final tar is intentionally zero bytes until the
-  remote run exits and begins the one-pass result stream.
+- The earlier linear point estimate was not treated as a result-selection
+  criterion; output-token length varied substantially across batches. The
+  predeclared runtime-only rule selected n=128 before answer metrics.
 - Deadline used by the predeclared rule: 2026-07-26 22:00 UTC
 
 Nextron's persistent root filesystem is full, so the run uses only a
@@ -63,6 +64,38 @@ between SSH sessions. The local controller log is:
 
 After completion, the tar must be validated and materialized under this
 directory before any metrics are cited.
+
+That gate has now passed. Canonical artifacts are under
+`collected/nextron_seed42/`, and the independent reporting audit is
+`collected/nextron_seed42_validation.json`.
+
+### Validated seed-42 n=128 result
+
+- Predicted-graph coverage: 117/128 = 91.41%; gold-graph coverage:
+  128/128 = 100%.
+- All-record fail-closed accuracy: predicted graph 113/128 = 88.28%;
+  gold graph 123/128 = 96.09%, a descriptive +7.81 pp.
+- On the 117 records with both actual Turn-2 answers, both arms have
+  113/117 = 96.58% accuracy. Their answers agree on 115/117 and differ on
+  two: one gold rescue and one gold degradation.
+- Overall correctness transitions are 112 both correct, 4 both
+  wrong/unparsed, 11 rescued by gold, and 1 degraded by gold. Ten of the
+  11 rescues are missing-predicted-graph coverage cases; the remaining
+  paired rescue is offset by the paired degradation. Thus the net observed
+  gain is attributable to Turn-1 coverage, while gold Turn 2 still has
+  5/128 errors.
+- Turn-1 bookkeeping: 117/128 graphs were well formed under the experiment
+  validator, 97/128 exactly matched the normalized gold graph, and 31/128
+  met the predeclared construction-error definition.
+- On paired 117, predicted YES P/R/F1 is
+  97.22/92.11/94.59%; gold YES P/R/F1 is
+  94.74/94.74/94.74%.
+
+These are descriptive n=128 results for one model and seed, not a
+cross-task or multi-seed claim. The frozen set contains benchmark item 984,
+whose official YES label conflicts with the independent MEC solver's NO.
+The validator therefore preserves the official-label result and also stores
+the exclusion sensitivity view; it does not silently relabel the item.
 
 ## Independent A100 seed-52 replication
 
