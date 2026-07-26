@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 18:36 Europe/Paris.
+Last updated: 2026-07-26 18:45 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -114,6 +114,11 @@ Last updated: 2026-07-26 18:36 Europe/Paris.
   and completed structured-job wall times, the lane-specific remaining
   intervals are approximately 1–5.5 hours, with Turn-2 output length as the
   main uncertainty.
+- At 18:40, UAT structured seed-52 shard-02 completed all 291 Turn-1 graph
+  generations and entered `Generating final answers`. By 18:44 it had
+  started Turn-2 batch 33–48/291, conservatively confirming 32 completed
+  Turn-2 answers. No fatal marker was present. This phase transition does
+  not change the 10-valid/4-running/10-pending outcome boundary.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.
