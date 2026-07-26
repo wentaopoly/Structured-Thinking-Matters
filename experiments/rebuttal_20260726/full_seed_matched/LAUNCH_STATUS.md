@@ -194,6 +194,15 @@ manifests preserve every source submission ID, and the BLCR source queue will
 be monitored when its current H100 job releases the resource. These source
 entries are excluded from the 24-job composite count.
 
+At 18:45 an exact-ID audit of the 18 superseded H100 submissions found six
+already `STOPPED` and twelve still displayed as `PENDING`; all twelve had no
+driver. Reissued stop requests returned `{"stopped": true}` for every
+remaining pending ID. A 30-second local guard now observes only this immutable
+18-ID allowlist and reissues stop for an entry only while it is `PENDING` or
+`RUNNING`. Its first enforced pass recorded 18/18 reachable, 0 drivers,
+12/12 accepted stop requests, and 0 errors. It cannot enumerate or act on
+authoritative jobs or external projects.
+
 The 18 stale, non-authoritative H100 jobs from the UAT `v1` routing incident
 and the completed-purpose BLCR credential diagnostic were stopped. The
 full-seed campaign currently uses one BLCR H100, one Petko H100, and two UAT
@@ -370,27 +379,37 @@ evidence.
 
 The live machine-readable status is
 `collected/live_collection_status.json`. Independent live passes report
-8 valid, 0 invalid, 0 unreachable, and 16 pending/running jobs. Valid
+10 valid, 0 invalid, 0 unreachable, and 14 pending/running jobs. Valid
 canonical logs are locally revalidated on later passes, so the dashboard
 receives only lightweight status GETs unless a cache is absent or invalid.
-The collector and independent offline aggregator have 13 focused passing
+The collector and independent offline aggregator have 14 focused passing
 tests, including invalid-fetch non-overwrite, valid-cache no-redownload,
 duplicate-key rejection, exact 1,162-row reconstruction, and a hard gate that
 keeps `outcome_evidence=false` until all six four-shard arms are complete.
-The current aggregate status has zero validation errors, 16 missing shard
+The current aggregate status has zero validation errors, 14 missing shard
 keys, and no complete arm:
 `collected/full_seed_aggregate_status.json`.
+
+The exact superseded-job guard is
+`scripts/guard_superseded_full_seed_jobs_20260726.py`; its three focused
+tests are `tests/test_guard_superseded_full_seed_jobs_20260726.py`, and its
+live receipt is `collected/superseded_guard_status.json`. This is a
+duplicate-compute safety control, not an outcome collector.
 
 ## Timing
 
 The obsolete 45–60 hour A100 serial estimate no longer applies: every
-full-seed shard now has an H100 lane, and the A100 performs a distinct
+full-seed shard now requests H100, and the A100 performs a distinct
 reviewer-requested decomposition. Completed shard wall times range from
-roughly 2.0 to 3.2 hours, with structured decoding typically slower. With
-the current four H100 lanes retained, the conservative remaining full-seed
-bound at 17:43 is approximately 10–14 hours. This remains capacity-bound:
-additional admitted Petko workers or released BLCR logical GPUs shorten the
-makespan because all remaining work is already queued and non-duplicated.
+roughly 2.0 to 6.4 hours, with structured decoding typically slower. The
+four currently running jobs are estimated to need approximately 1–5.5
+hours, but the campaign makespan depends on queue redistribution: if the
+seven BLCR-pending canonical jobs remained on one lane, the conservative
+serial tail would be roughly 40–45 hours; migrating still-pending IDs to
+legitimately released UAT or Petko H100 lanes can reduce the tail toward
+roughly 10–14 hours. Any such migration must repeat the existing
+stop-receipt-before-submit, empty-prefix, immutable-runtime, and 24-key
+uniqueness gates; no speculative duplicate is launched.
 
 ## Non-authoritative routing incident
 

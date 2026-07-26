@@ -16,6 +16,9 @@ still pending.
 - the audited Petko-to-UAT queue-continuity migration for the four
   seed-52/62 shard-02 successors, including source stop receipts and the
   updated 24-key authoritative watcher map;
+- the exact-ID superseded-job guard, its tests, and live receipt proving that
+  the remaining twelve Ray-visible `PENDING` obsolete submissions have no
+  driver and continue to return accepted stop receipts;
 - the fourth validated full-seed shard, structured seed-42 shard-03,
   including compact rowwise predictions, evaluation, attestation status and
   its incremental validation manifest;
