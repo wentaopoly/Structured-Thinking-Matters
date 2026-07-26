@@ -38,6 +38,9 @@ still pending.
   incremental manifest;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
+- the running UAT A100 seed-52 fixed-tier n=128 launch contract, completed
+  smoke gate, and read-only fail-closed collector/validator provenance; it
+  does not yet contain an outcome artifact;
 - the running Nextron seed-62 n=128 launch contract, transport-salvage
   provenance, and fail-closed terminal archive collector;
 - the complete full-1,162 symbolic query-level generated-graph/Turn-2
@@ -47,8 +50,9 @@ still pending.
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
 - the GPT-5.6 Corr2Cause package and published Terra/Luna metrics;
-- the GPT-5.6 Luna/Terra CLADDER cross-task package when its package gate
-  passes.
+- the frozen, unrun GPT-5.6 Luna/Terra CLADDER cross-task package,
+  dataset/manifest hashes, and fail-closed smoke-to-full gate; it contains
+  no outcome evidence.
 
 ## Live boundary
 
