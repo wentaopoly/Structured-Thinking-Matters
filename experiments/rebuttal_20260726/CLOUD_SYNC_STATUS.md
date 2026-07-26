@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 15:59 Europe/Paris.
+Snapshot time: 2026-07-26 16:12 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -21,9 +21,12 @@ still pending.
   its incremental validation manifest;
 - the fifth validated full-seed shard, structured seed-42 shard-01, with
   the same rowwise/final-S3 validation and incremental manifest;
+- the sixth validated full-seed shard, baseline seed-42 shard-02, with
+  291 rowwise predictions, strict final-S3 validation, and its incremental
+  manifest;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
-- the three currently validated full-seed shard payloads;
+- all six currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
@@ -33,8 +36,8 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 5 validated
-shards, 4 running jobs, 15 pending jobs, 0 invalid jobs, and no complete
+At snapshot time, the authoritative 24-job full-seed matrix has 6 validated
+shards, 4 running jobs, 14 pending jobs, 0 invalid jobs, and no complete
 method/seed arm. Therefore its aggregate `outcome_evidence=false`. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 replication remains running and will be added
@@ -66,7 +69,7 @@ snapshot. Every citable artifact is listed in
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
 - latest immutable experiment-evidence payload commit:
-  `350f7ee7d70dacc4dc8106c7f4acb8bd89aa3410`;
+  `cca419107216d49b03dc228d0d1c7dbd87ef1f95`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
