@@ -55,6 +55,21 @@ manifest 顶层的 `n_eligible=192` 实际表示冻结 pilot 的 selected tier�
 
 主要证据应使用 paired flip，而不是比较反事实 arm 与原图 arm 的 accuracy。原因是反事实 arm 刻意把 graph truth 翻转；其低 accuracy 表明模型仍有相当比例固守原输入语义，不意味着反事实图无效。
 
+在冻结输出完成后做的事后 paired sensitivity analysis（没有新模型调用）
+进一步给出：
+
+| Paired endpoint vs serialization control | Target-only / control-only | Difference | Triplet-bootstrap 95% CI | Exact McNemar p |
+|---|---:|---:|---:|---:|
+| 任意 answer flip | 53 / 3 | **+26.04 pp** | **[+19.27,+32.81] pp** | 8.14e-13 |
+| target-consistent flip | 53 / 5 | **+25.00 pp** | **[+18.23,+32.29] pp** | 3.50e-11 |
+
+20,000 次 bootstrap 以完整 triplet 为重采样单位，固定 seed
+`20260726`。任意 answer flip 是与 control-flip 定义更对称的主要行为敏感性
+比较；target-consistent endpoint 还要求反事实方向与 oracle truth 一致，因此
+其检验只作为方向性支持。56 个 answer flips 中，NO→YES 为 31 个（其中 30
+个 target-consistent），YES→NO 为 25 个（其中 24 个
+target-consistent）；只有 2/56 的变化方向不符合反事实真值。
+
 ### 2.3 每个 arm 的描述性结果
 
 | Arm | Accuracy | Macro-F1 | YES P | YES R | YES F1 | Confusion (TN/FP/FN/TP) |
@@ -74,7 +89,10 @@ manifest 顶层的 `n_eligible=192` 实际表示冻结 pilot 的 selected tier�
 不能支持：
 
 - 不能声称模型总能正确遵循反事实图；target-consistent flip 只有 28.13%。
-- 当前 n=192 是冻结描述性 pilot，未预注册或报告显著性检验。
+- 当前 n=192 是冻结描述性 pilot；上述检验和 CI 是完成后的事后敏感性
+  分析，不是预注册确认性推断，也不表示跨 seed、模型或 benchmark 的不确定性。
+- 原始 premise 在三个 arm 中保持不变，合法 counterfactual CPDAG 可能与
+  premise 不相容；paired 统计加强了与序列化控制的差异，但没有消除这一冲突。
 - post-hoc 分层只能帮助找模式，不能作确认性推断。5-variable 的 target-consistent flip 为 23.71%，control 2.06%；6-variable 为 32.63%，control 4.21%。
 
 原始证据：
@@ -85,6 +103,7 @@ manifest 顶层的 `n_eligible=192` 实际表示冻结 pilot 的 selected tier�
 - [`summary.json`](../rebuttal_20260724/graph_only_validity_probe/pilot_192_frozen/summary.json)
 - [`postrun_validation.json`](../rebuttal_20260724/graph_only_validity_probe/pilot_192_frozen/postrun_validation.json)
 - [`stratified_summary_descriptive.json`](../rebuttal_20260724/graph_only_validity_probe/pilot_192_frozen/stratified_summary_descriptive.json)
+- [`posthoc_paired_inference.json`](../rebuttal_20260724/graph_only_validity_probe/pilot_192_frozen/posthoc_paired_inference.json)
 - [`manifest bookkeeping audit`](graph_only_manifest_bookkeeping_audit.json)
 
 ## 3. 新实验 B：gold CPDAG 拆分 Turn 1 与 Turn 2
@@ -666,7 +685,7 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 | 1. multi-seed robustness | **部分解决；A 级 full matched campaign 在跑** | 历史 seed 42/62 paired gain 均为正，balanced-200 structured 更稳定；24-job 完成前不能声称 across-seed concern 已解决 |
 | 2. broader causal / structured tasks | **未解决** | n=7 / Alarm / Asia 只是同一 formal task；四组 CLADDER legacy pilot 为持平或负向，不能支持正面 transfer claim |
 | 3. graph generation vs graph reasoning | **A 级 gold n=128 seed-42 已完成，另有 C 级 full-1162 query decomposition；seed-52/62 在跑** | n=128 净 gain 来自 Turn-1 coverage；full-1162 的 980 个 valid graph 上 Turn-2/graph agreement 98.57%，solver sensitivity 仅 12 个 pure readout error；legacy source 未 pin revision |
-| 4. intermediate validity and validity-preserving perturbation | **scramble confound 已解决；模型生成图有效率已量化** | valid counterfactual 29.17% flip vs 3.13% serialization control；n=64 graph-valid 53/64，legacy constrained full split 928/1162；schema 仍不保证 validity |
+| 4. intermediate validity and validity-preserving perturbation | **scramble confound 已解决；模型生成图有效率已量化** | valid counterfactual 29.17% flip vs 3.13% serialization control；事后 paired answer-flip 差 +26.04 pp、triplet-bootstrap 95% CI [+19.27,+32.81]、McNemar p=8.14e-13；n=64 graph-valid 53/64，legacy constrained full split 928/1162；schema 仍不保证 validity，premise–counterfactual graph 冲突仍需披露 |
 
 这四项中，第 3 项和第 4 项的大部分已有正面、逐样本可审计证据；第 1 项取决于
 当前 full-seed campaign 的最终六个完整 arm；第 2 项不能用现有数据正面回答。
@@ -687,7 +706,9 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 
 优先级 1：
 
-1. valid counterfactual 29.17% flip vs serialization control 3.13%；
+1. valid counterfactual 29.17% flip vs serialization control 3.13%；事后 paired
+   difference +26.04 pp，triplet-bootstrap 95% CI [+19.27,+32.81]、
+   McNemar p=8.14e-13，同时明确其非预注册和 premise-conflict 边界；
 2. predicted graph coverage 61/64 vs gold 64/64，all-record accuracy 92.19% vs 96.88%；61 个 paired Turn-2 答案完全相同，3 个 rescue 均来自 coverage；
 3. full-1162 symbolic decomposition：980 个 exact-valid graph 上 Turn-2/graph agreement 98.57%；solver sensitivity 下 graph query correct 99.59%，pure readout error 1.22%；同时披露其 C 级 legacy provenance；
 4. 主结果 YES P 81.51→88.37、R 66.11→84.44，反驳“只多预测 YES”。

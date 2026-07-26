@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 19:10 Europe/Paris.
+Snapshot time: 2026-07-26 19:19 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -12,6 +12,10 @@ still pending.
 - all rebuttal evidence directories dated 2026-07-23 through 2026-07-26;
 - validated gold-CPDAG, validity-preserving probe, CPDAG-validity, YES-class,
   seed-provenance, GPT-5.6 matched, and CLADDER legacy audit artifacts;
+- the no-new-inference post-hoc paired sensitivity analysis for all 192
+  validity-preserving triplets, including exact McNemar tests, deterministic
+  triplet-bootstrap intervals, direction splits, script, tests, and explicit
+  premise-conflict/preregistration boundaries;
 - the exact full-seed and gold launch/migration manifests;
 - the audited Petko-to-UAT queue-continuity migration for the four
   seed-52/62 shard-02 successors, including source stop receipts and the
