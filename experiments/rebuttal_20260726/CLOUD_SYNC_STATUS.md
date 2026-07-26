@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 18:13 Europe/Paris.
+Snapshot time: 2026-07-26 19:10 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -19,6 +19,9 @@ still pending.
 - the exact-ID superseded-job guard, its tests, and live receipt proving that
   the remaining twelve Ray-visible `PENDING` obsolete submissions have no
   driver and continue to return accepted stop receipts;
+- the read-only, fail-closed H100 tail-rebalancing planner and tests; with
+  zero free H100s it selects no executable migration and keeps
+  `ready_to_submit=false`;
 - the fourth validated full-seed shard, structured seed-42 shard-03,
   including compact rowwise predictions, evaluation, attestation status and
   its incremental validation manifest;
@@ -93,8 +96,8 @@ snapshot. Every citable artifact is listed in
   GitHub API: `PRIVATE`;
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
-- latest immutable experiment-evidence payload commit:
-  `121dfe4b64e0dee7b46395b87bc894dc7c2583e9`;
+- latest immutable experiment-evidence payload commit before this status
+  refresh: `f15a38b0c21defffc59722decc4505cf8dd55c96`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
