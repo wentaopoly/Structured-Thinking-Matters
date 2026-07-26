@@ -67,24 +67,80 @@ def _jobs_for(
 
 
 JOBS = (
+    JobSpec(
+        "blcr",
+        "http://127.0.0.1:18268",
+        "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head",
+        0,
+        "baseline_enhanced",
+        42,
+        "raysubmit_NWLgNz3gqNxEJHSA",
+    ),
+    JobSpec(
+        "blcr",
+        "http://127.0.0.1:18268",
+        "qwen35-attested-fullid-fc05daec-20260726-v10-blcr-h100-failed-recovery-s42s00",
+        0,
+        "structured_enhanced",
+        42,
+        "raysubmit_Q35H100REC42S00V10",
+    ),
+    JobSpec(
+        "blcr",
+        "http://127.0.0.1:18268",
+        "qwen35-attested-fullid-fc05daec-20260726-v13-blcr-h100-failed-recovery-b52s00",
+        0,
+        "baseline_enhanced",
+        52,
+        "raysubmit_Q35H100RECB52S00V13",
+    ),
+    JobSpec(
+        "blcr",
+        "http://127.0.0.1:18268",
+        "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head",
+        0,
+        "structured_enhanced",
+        52,
+        "raysubmit_sWRGVKzbmd7ZVAfR",
+    ),
     *_jobs_for(
         "blcr",
         "http://127.0.0.1:18268",
         "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head",
         0,
-        ((42, "raysubmit_NWLgNz3gqNxEJHSA", "raysubmit_rDdrn1AKYzU1KZir"),
-         (52, "raysubmit_cnwkPgkMsD3cruyn", "raysubmit_sWRGVKzbmd7ZVAfR"),
-         (62, "raysubmit_hcJAtyDfBtSUj7ap", "raysubmit_6jAxq5K5sYfUW5fk")),
+        ((62, "raysubmit_hcJAtyDfBtSUj7ap", "raysubmit_6jAxq5K5sYfUW5fk"),),
     ),
     *_jobs_for(
         "blcr",
         "http://127.0.0.1:18268",
         "qwen35-attested-fullid-fc05daec-20260726-v5c-blcr-h100-shard03",
         3,
-        tuple(
-            (seed, f"raysubmit_Q35H100S03V5CB{seed}", f"raysubmit_Q35H100S03V5CS{seed}")
-            for seed in (42, 52, 62)
-        ),
+        ((42, "raysubmit_Q35H100S03V5CB42", "raysubmit_Q35H100S03V5CS42"),),
+    ),
+    JobSpec(
+        "uat",
+        "http://127.0.0.1:18265",
+        "qwen35-attested-fullid-fc05daec-20260726-v12-uat-h100-failed-recovery-b52s03",
+        3,
+        "baseline_enhanced",
+        52,
+        "raysubmit_Q35H100RECB52S03V12",
+    ),
+    JobSpec(
+        "uat",
+        "http://127.0.0.1:18265",
+        "qwen35-attested-fullid-fc05daec-20260726-v11-uat-h100-failed-recovery-s52s03",
+        3,
+        "structured_enhanced",
+        52,
+        "raysubmit_Q35H100REC52S03V11",
+    ),
+    *_jobs_for(
+        "blcr",
+        "http://127.0.0.1:18268",
+        "qwen35-attested-fullid-fc05daec-20260726-v5c-blcr-h100-shard03",
+        3,
+        ((62, "raysubmit_Q35H100S03V5CB62", "raysubmit_Q35H100S03V5CS62"),),
     ),
     *_jobs_for(
         "petko",

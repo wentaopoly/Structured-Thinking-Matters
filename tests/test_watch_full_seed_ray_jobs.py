@@ -29,10 +29,17 @@ class WatchFullSeedRayJobsTests(unittest.TestCase):
         )
         self.assertEqual(
             {job.submission_id for job in watcher.JOBS if job.shard == 3},
-            {
+            ({
                 f"raysubmit_Q35H100S03V5C{arm}{seed}"
                 for arm in ("B", "S")
                 for seed in (42, 52, 62)
+            } - {
+                "raysubmit_Q35H100S03V5CB52",
+                "raysubmit_Q35H100S03V5CS52",
+            })
+            | {
+                "raysubmit_Q35H100RECB52S03V12",
+                "raysubmit_Q35H100REC52S03V11",
             },
         )
         self.assertEqual(
@@ -47,8 +54,74 @@ class WatchFullSeedRayJobsTests(unittest.TestCase):
             {
                 "raysubmit_jG8gqHyd1NBp52NC",
                 "raysubmit_GAYa7zxB8wtUzdg7",
+                "raysubmit_rDdrn1AKYzU1KZir",
             }
             & {job.submission_id for job in watcher.JOBS}
+        )
+        replacement = next(
+            job
+            for job in watcher.JOBS
+            if (job.method, job.seed, job.shard)
+            == ("structured_enhanced", 42, 0)
+        )
+        self.assertEqual(
+            replacement.submission_id, "raysubmit_Q35H100REC42S00V10"
+        )
+        self.assertEqual(
+            replacement.campaign,
+            "qwen35-attested-fullid-fc05daec-20260726-v10-"
+            "blcr-h100-failed-recovery-s42s00",
+        )
+        seed52_shard3 = next(
+            job
+            for job in watcher.JOBS
+            if (job.method, job.seed, job.shard)
+            == ("structured_enhanced", 52, 3)
+        )
+        self.assertEqual(seed52_shard3.cluster, "uat")
+        self.assertEqual(
+            seed52_shard3.submission_id, "raysubmit_Q35H100REC52S03V11"
+        )
+        self.assertEqual(
+            seed52_shard3.campaign,
+            "qwen35-attested-fullid-fc05daec-20260726-v11-"
+            "uat-h100-failed-recovery-s52s03",
+        )
+        baseline52_shard3 = next(
+            job
+            for job in watcher.JOBS
+            if (job.method, job.seed, job.shard)
+            == ("baseline_enhanced", 52, 3)
+        )
+        self.assertEqual(baseline52_shard3.cluster, "uat")
+        self.assertEqual(
+            baseline52_shard3.submission_id,
+            "raysubmit_Q35H100RECB52S03V12",
+        )
+        self.assertEqual(
+            baseline52_shard3.campaign,
+            "qwen35-attested-fullid-fc05daec-20260726-v12-"
+            "uat-h100-failed-recovery-b52s03",
+        )
+        baseline52_shard0 = next(
+            job
+            for job in watcher.JOBS
+            if (job.method, job.seed, job.shard)
+            == ("baseline_enhanced", 52, 0)
+        )
+        self.assertEqual(baseline52_shard0.cluster, "blcr")
+        self.assertEqual(
+            baseline52_shard0.submission_id,
+            "raysubmit_Q35H100RECB52S00V13",
+        )
+        self.assertEqual(
+            baseline52_shard0.campaign,
+            "qwen35-attested-fullid-fc05daec-20260726-v13-"
+            "blcr-h100-failed-recovery-b52s00",
+        )
+        self.assertNotIn(
+            "raysubmit_cnwkPgkMsD3cruyn",
+            {job.submission_id for job in watcher.JOBS},
         )
 
     def test_validation_accepts_matching_payload_and_rejects_rowwise_drift(self):

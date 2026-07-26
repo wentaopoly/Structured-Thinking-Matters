@@ -1,6 +1,38 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 18:36 Europe/Paris.
+Last updated: 2026-07-26 23:18 Europe/Paris.
+
+## Current execution and speculative-race status
+
+- UAT seed-52 A100 (`raysubmit_GoldA100S52V3`) remains `RUNNING`; no terminal
+  n=128 artifact is yet available, so the collector correctly keeps it
+  non-evidence. An exact progress-bar audit at 23:18 found approximately 24
+  completed four-prompt model batches and the next batch in progress out of 96 pre-retry
+  smoke-plus-tier batch slots. The earlier 33/96 estimate counted repeated
+  terminal progress-bar renderings and is superseded. Batch durations are
+  highly variable because some generations approach the long token cap, so
+  the H100 race remains useful rather than redundant.
+- Nextron seed-62 remains active on the same two RTX 6000 Ada GPUs under the
+  read-only salvage observer. No partial result is cited.
+- The separate no-premise valid-graph probe has now occupied the second UAT
+  A100. Its v3 shard-0 job passed immutable-model, A100/TP1, eager-engine and
+  compiler gates, completed engine warm-up, and entered actual prompt
+  inference. This is not the gold no-premise 2×2 arm and is not mixed with
+  the gold decomposition.
+- A fail-closed UAT H100 speculative duplicate for gold seed 52 is prepared
+  locally and tested. It cannot submit until full-seed reaches 24/24 valid,
+  exactly one UAT H100 is idle and unreserved, and the original A100 job is
+  still running. Its H100/TP1 campaign, submission ID and S3 prefix are all
+  distinct from the A100 source. Neither the submitter nor the validator has
+  an automatic stop path; a loser-stop command can be authorized only after
+  a complete, exit-zero winner independently passes the existing gold
+  validator and a fresh live loser attestation is recorded.
+- The minimal speculative package has 12 root-level members. The submitter
+  verifies every data/oracle/source member against the local frozen bytes,
+  not merely the archive as a whole. Local and UAT-head copies both hash to
+  `10f85b0c44c585b69a9d6a123f0b33aa9a0af2e9004ccabd0d3d81a1dabf2f18`.
+  Pre-positioning this 1.7 MB archive did not submit a Ray job or reserve a
+  GPU; the 24/24 full-seed gate remains closed.
 
 ## Reviewer concern addressed
 
@@ -115,16 +147,17 @@ Nextron seed-42 run.
   the predeclared 16-record smoke
 - Runtime: Python 3.11, vLLM 0.19.1, Transformers 5.8.0, BF16,
   `enforce_eager=True`, GPU-memory utilization 0.80
-- Status at 18:36: `RUNNING`; the locked Qwen3.5-27B revision and all 11
+- Status at 21:38: `RUNNING`; the locked Qwen3.5-27B revision and all 11
   weight shards loaded successfully; engine initialization completed with
   50.22 GiB model memory and 11.69 GiB KV cache. The complete 16-record
   smoke produced `smoke_records.json` and froze the 128-record tier before
   answer metrics were inspected; the full-tier stage is still running.
-  The runner had been alive for approximately 6 hours 27 minutes, and no
+  The runner had been alive for approximately 9 hours 29 minutes, and no
   terminal `results.json` was present. The Ray log does not expose reliable
   per-record progress, so no record-completion count is inferred
-- Physical observation at 18:35: approximately 69.6 GiB allocated and 83%
-  GPU utilization
+- Physical observation at 21:38: 69,555 MiB allocated and 37% GPU
+  utilization. This instantaneous utilization is not converted into a
+  completion estimate because the long generations are bursty
 - Durability: strict S3 preflight succeeded; periodic and final S3 syncs are
   required by the runner before completion is accepted
 - Local launch manifest:
@@ -178,6 +211,12 @@ were reassigned to a third frozen n=128 decomposition:
   MiB used. The observed runner log grew from 43,991 to 44,929 bytes over
   the preceding minutes. Three nonterminal output files were present, but
   the required terminal artifact set was not yet complete.
+- at 21:41, the salvage observer still found the same run alive. The runner
+  log had grown to 72,853 bytes and the observer heartbeat was current.
+  Three nonterminal output files remained present; neither `results.json`
+  nor the complete terminal artifact set was available, so no metrics were
+  collected or cited. The run had been active for approximately 4 hours
+  52 minutes.
 
 The launch contract is
 `nextron_seed62_tp2_n128.launch.json`. This run is not mixed into the TP=1
@@ -201,6 +240,14 @@ A 60-second read-only collector is active for all three n=128 replications:
 - canonical destinations:
   `collected/nextron_seed42/`, `collected/uat_a100_seed52/`, and
   `collected/nextron_seed62/`
+
+The no-premise Turn-2 follow-up is intentionally gated on the seed-52 A100
+source becoming canonical. The current seed-42 TP=2 result is useful only as
+a source/parser preflight: running its no-premise arm on the spare UAT A100
+would confound graph/premise removal with TP=2-to-TP=1 and
+RTX-6000-Ada-to-A100 changes. Once `collected/uat_a100_seed52/` validates,
+the follow-up will reuse that exact seed-52 source on the same A100/eager/TP1
+hardware lane.
 
 The Nextron collectors do not extract a zero-byte or partial final tar. The
 normal seed-62 path requires root `runner_exit_code.txt == 0` and a terminal

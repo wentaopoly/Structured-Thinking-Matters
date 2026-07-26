@@ -121,6 +121,58 @@ class AggregateFullSeedTests(unittest.TestCase):
             )
         self.assertEqual(len(self.old["JOBS"]), 24)
 
+    def test_production_job_map_uses_seed42_structured_shard0_replacement(self):
+        replacement = self.old["JOBS"]["raysubmit_Q35H100REC42S00V10"]
+        self.assertEqual(replacement["cluster"], "blcr")
+        self.assertEqual(replacement["shard"], 0)
+        self.assertEqual(replacement["method"], "structured_enhanced")
+        self.assertEqual(replacement["seed"], 42)
+        self.assertEqual(
+            replacement["campaign"],
+            "qwen35-attested-fullid-fc05daec-20260726-v10-"
+            "blcr-h100-failed-recovery-s42s00",
+        )
+        self.assertNotIn("raysubmit_rDdrn1AKYzU1KZir", self.old["JOBS"])
+
+    def test_production_job_map_uses_seed52_structured_shard3_replacement(self):
+        replacement = self.old["JOBS"]["raysubmit_Q35H100REC52S03V11"]
+        self.assertEqual(replacement["cluster"], "uat")
+        self.assertEqual(replacement["shard"], 3)
+        self.assertEqual(replacement["method"], "structured_enhanced")
+        self.assertEqual(replacement["seed"], 52)
+        self.assertEqual(
+            replacement["campaign"],
+            "qwen35-attested-fullid-fc05daec-20260726-v11-"
+            "uat-h100-failed-recovery-s52s03",
+        )
+        self.assertNotIn("raysubmit_Q35H100S03V5CS52", self.old["JOBS"])
+
+    def test_production_job_map_uses_seed52_baseline_shard3_replacement(self):
+        replacement = self.old["JOBS"]["raysubmit_Q35H100RECB52S03V12"]
+        self.assertEqual(replacement["cluster"], "uat")
+        self.assertEqual(replacement["shard"], 3)
+        self.assertEqual(replacement["method"], "baseline_enhanced")
+        self.assertEqual(replacement["seed"], 52)
+        self.assertEqual(
+            replacement["campaign"],
+            "qwen35-attested-fullid-fc05daec-20260726-v12-"
+            "uat-h100-failed-recovery-b52s03",
+        )
+        self.assertNotIn("raysubmit_Q35H100S03V5CB52", self.old["JOBS"])
+
+    def test_production_job_map_uses_seed52_baseline_shard0_replacement(self):
+        replacement = self.old["JOBS"]["raysubmit_Q35H100RECB52S00V13"]
+        self.assertEqual(replacement["cluster"], "blcr")
+        self.assertEqual(replacement["shard"], 0)
+        self.assertEqual(replacement["method"], "baseline_enhanced")
+        self.assertEqual(replacement["seed"], 52)
+        self.assertEqual(
+            replacement["campaign"],
+            "qwen35-attested-fullid-fc05daec-20260726-v13-"
+            "blcr-h100-failed-recovery-b52s00",
+        )
+        self.assertNotIn("raysubmit_cnwkPgkMsD3cruyn", self.old["JOBS"])
+
     def _live(self, job_ids, overrides=None):
         overrides = overrides or {}
         records = []

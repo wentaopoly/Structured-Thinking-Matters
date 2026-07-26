@@ -39,13 +39,16 @@ DATASET_NAME = "causal-nlp/corr2cause"
 # plausible record from live_collection_status is not an attestation.
 _RAW_JOBS = (
     ("blcr", 0, 42, "baseline_enhanced", "raysubmit_NWLgNz3gqNxEJHSA"),
-    ("blcr", 0, 42, "structured_enhanced", "raysubmit_rDdrn1AKYzU1KZir"),
-    ("blcr", 0, 52, "baseline_enhanced", "raysubmit_cnwkPgkMsD3cruyn"),
+    ("blcr", 0, 42, "structured_enhanced", "raysubmit_Q35H100REC42S00V10"),
+    ("blcr", 0, 52, "baseline_enhanced", "raysubmit_Q35H100RECB52S00V13"),
     ("blcr", 0, 52, "structured_enhanced", "raysubmit_sWRGVKzbmd7ZVAfR"),
     ("blcr", 0, 62, "baseline_enhanced", "raysubmit_hcJAtyDfBtSUj7ap"),
     ("blcr", 0, 62, "structured_enhanced", "raysubmit_6jAxq5K5sYfUW5fk"),
     *(("blcr", 3, seed, method, f"raysubmit_Q35H100S03V5C{arm}{seed}")
-      for seed in SEEDS for method, arm in (("baseline_enhanced", "B"), ("structured_enhanced", "S"))),
+      for seed in (42, 62)
+      for method, arm in (("baseline_enhanced", "B"), ("structured_enhanced", "S"))),
+    ("uat", 3, 52, "baseline_enhanced", "raysubmit_Q35H100RECB52S03V12"),
+    ("uat", 3, 52, "structured_enhanced", "raysubmit_Q35H100REC52S03V11"),
     ("petko", 1, 42, "baseline_enhanced", "raysubmit_Qr2tMzcpzqfHLcLY"),
     ("petko", 1, 42, "structured_enhanced", "raysubmit_sfGqnahW7ssmGAuM"),
     ("petko", 1, 52, "baseline_enhanced", "raysubmit_26EVqVWDBw2xezSA"),
@@ -59,11 +62,41 @@ _RAW_JOBS = (
     ("uat", 2, 62, "baseline_enhanced", "raysubmit_brip1ACFQZ3F9vjD"),
     ("uat", 2, 62, "structured_enhanced", "raysubmit_ueQuJK5pTbq1x1fb"),
 )
-def _campaign_for(cluster: str, shard: int, seed: int) -> str:
+def _campaign_for(cluster: str, shard: int, seed: int, method: str) -> str:
+    if (
+        cluster == "blcr"
+        and shard == 0
+        and seed == 42
+        and method == "structured_enhanced"
+    ):
+        return (
+            "qwen35-attested-fullid-fc05daec-20260726-v10-"
+            "blcr-h100-failed-recovery-s42s00"
+        )
+    if (
+        cluster == "blcr"
+        and shard == 0
+        and seed == 52
+        and method == "baseline_enhanced"
+    ):
+        return (
+            "qwen35-attested-fullid-fc05daec-20260726-v13-"
+            "blcr-h100-failed-recovery-b52s00"
+        )
     if cluster == "blcr" and shard == 0:
         return "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head"
     if cluster == "blcr" and shard == 3:
         return "qwen35-attested-fullid-fc05daec-20260726-v5c-blcr-h100-shard03"
+    if cluster == "uat" and shard == 3 and seed == 52 and method == "baseline_enhanced":
+        return (
+            "qwen35-attested-fullid-fc05daec-20260726-v12-"
+            "uat-h100-failed-recovery-b52s03"
+        )
+    if cluster == "uat" and shard == 3 and seed == 52 and method == "structured_enhanced":
+        return (
+            "qwen35-attested-fullid-fc05daec-20260726-v11-"
+            "uat-h100-failed-recovery-s52s03"
+        )
     if cluster == "petko":
         return "qwen35-attested-fullid-fc05daec-20260726-v4b-petko-h100"
     if cluster == "uat" and shard == 2 and seed == 42:
@@ -81,7 +114,7 @@ JOBS = {
         "shard": row[1],
         "seed": row[2],
         "method": row[3],
-        "campaign": _campaign_for(row[0], row[1], row[2]),
+        "campaign": _campaign_for(row[0], row[1], row[2], row[3]),
     }
     for row in _RAW_JOBS
 }
