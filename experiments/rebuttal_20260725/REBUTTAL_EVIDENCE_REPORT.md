@@ -15,7 +15,7 @@
 | headline gain 是否超过随机 seed 方差 | **部分解决；新 A 级 full run 进行中（A/B/C）** | 历史 seed 42/62 的 paired item-level 结果均为正；新的完整三-seed 配对矩阵正在运行，但 item bootstrap 和未完成 shard 都不能替代最终 across-seed uncertainty |
 | schema 未强制 acyclicity，却称为 CPDAG | **已量化，但方法限制仍存在（A/C）** | 冻结 n=64 中 53/64 通过 exhaustive extension / essential-graph 检查；保存完整 Turn-1 的 legacy runs 为 928/1162 和 980/1162；schema 本身仍不保证完整 CPDAG validity |
 | Gemma 与 GPT 使用不同 inference setting，比较不公平 | **部分解决（A）** | 新的 GPT-5.6 Terra/Luna full matched 内部对照；Terra auto/forced tool-call compliance 均为 50/50。仍未 matched rerun Gemma，不能作公平 GPT/Gemma 绝对比较 |
-| 只在一个 benchmark 上，外推范围窄 | **已直接测试，但结果为负（A/C）** | 新完成 GPT-5.6 Luna/Terra CLUTRR matched experiment；Structured2 相对 Prose2 分别下降 32.81/52.81 pp，不能作为正向 transfer 证据。历史 n=7 / Alarm / Asia 仍只是 Corr2Cause 图族 |
+| 只在一个 benchmark 上，外推范围窄 | **已有一项正向跨 structured-task 证据，同时存在阴性边界（A/C）** | 新的冻结 StepGame 实验中，StructuredLLM 相对 Prose2 在 Terra/Luna 分别提高 12.50/51.94 pp，两个预声明检验均通过；CLUTRR 仍显著为负，且 StepGame Structured 低于近 ceiling Direct，故不能声称普遍迁移 |
 | 实验动机不够强 | **可由新证据加强（A）** | graph-only probe 显示答案会随有效图语义改变，而不是只受格式影响；gold 分解定位了 Turn-1 coverage 瓶颈 |
 | OOD、larger graph、cross-model 等仍有单 seed | **未完全解决（A/C）** | 新增两个 GPT-5.6 full matched model replication，但它们不是 seed replication；OOD/larger graph 仍未全部达到多 seed |
 
@@ -674,7 +674,74 @@ variant 都会失败。
 - [`run and qualification provenance`](../rebuttal_20260726/gpt_cross_task_cloud_package/results/full_v2_recovery_c256_campaign_20260726T141000Z_c026058/run.json)
 - [`package-wide SHA-256 manifest`](../rebuttal_20260726/gpt_cross_task_cloud_package/SHA256SUMS.json)
 
-### 7.2 冻结但尚未运行的 GPT-5.6 CLADDER protocol
+### 7.2 新完成的 GPT-5.6 StepGame matched experiment
+
+在观察并完整保留 CLUTRR 阴性结果后，云端选择另一类 spatial-relation
+structured deduction 任务 StepGame，并在第一次 full campaign request 前冻结
+数据、两个模型、六个 arms、primary/secondary estimands、统计门槛、prompt、
+parser、solver 和 source hashes。这是一项前瞻性冻结的 follow-up，不是独立
+预注册 replication；任务是在已知 CLUTRR 结果后选择的，这一顺序必须披露。
+
+冻结 confirmatory test 含 360 个 corrected-noise StepGame 样本：
+`k={4,6,8,10}` × 9 个 relation labels × 每 cell 10 个；Terra/Luna 使用完全
+相同的 IDs。Turn 1 query-blind，Turn 2 story-free。所有 protocol failure
+保留在每个 model × arm 的固定 360 分母中。
+
+预声明 primary comparison `StructuredLLM - Prose2` 对两个模型均达到正效应、
+exact McNemar `p<.025`、20,000 次 paired bootstrap 97.5% CI 下界大于零：
+
+| Model | Prose2 | StructuredLLM | Delta | 97.5% paired bootstrap CI | Exact McNemar p |
+|---|---:|---:|---:|---:|---:|
+| GPT-5.6 Terra | 70.56% | 83.06% | **+12.50 pp** | **[+6.94,+18.06] pp** | **1.90e-6** |
+| GPT-5.6 Luna | 19.44% | 71.39% | **+51.94 pp** | **[+45.28,+58.33] pp** | **3.27e-46** |
+
+因此 `primary.both_models_pass=true`。最稳妥的机制解释是 typed schema 提高
+了可靠 materialization/coverage：
+
+| Model | Prose2 coverage | Structured coverage | Prose correct / covered | Structured correct / covered |
+|---|---:|---:|---:|---:|
+| Terra | 73.61% | 89.17% | 254/265 | 299/321 |
+| Luna | 19.44% | 72.50% | 70/70 | 257/261 |
+
+全 arm accuracy 为：
+
+| Model | Direct1 | Prose2 | StructuredLLM | StructuredSolver | GoldGraphLLM | GoldSolver |
+|---|---:|---:|---:|---:|---:|---:|
+| Terra | 99.72% | 70.56% | 83.06% | 89.44% | 94.17% | 100.00% |
+| Luna | 99.44% | 19.44% | 71.39% | 73.06% | 98.06% | 100.00% |
+
+这支持一个有限但正面的跨任务 claim：将定义答案的 task-specific latent object
+外化为 typed graph，再由第二轮模型只基于 graph deduction 的 recipe，可从
+CPDAG-style causal deduction 迁移到 StepGame spatial-relation deduction。
+它不支持 Structured 优于 Direct；预声明 `StructuredSolver - Direct1`
+secondary 对两个模型均为负。它也不支持所有收益来自 conditional graph
+reasoning，或迁移到 intervention、SCM、counterfactual reasoning。
+
+独立本地审计结果：
+
+- 4,320/4,320 唯一 `(item, model, arm)` records；每个 cell 360；
+- 360 个 frozen IDs、四个 hop strata 和九个 label strata 精确覆盖；
+- GoldSolver development 36/36、test 360/360；
+- 7,727/7,727 package files 通过 SHA-256；
+- 79/79 离线 tests 通过；
+- 从原始 `results.json` 重新运行 20,000 次 bootstrap 后，
+  `statistics.json` byte-identical；
+- freeze 的全部 source/code/protocol 绑定、qualification 256/256、
+  run-identity hashes 和复制的 qualification artifact 全部重验通过；
+- 3,797 对 request/response audits，0 invalid envelopes，未发现 credential
+  字段；127 个 429 attempt files 和一次按相同 idempotency key 恢复的
+  `unknown_transport` hard stop 均保留。
+
+原始证据：
+
+- [`StepGame frozen plan`](../rebuttal_20260726/gpt_stepgame_cloud_package/FROZEN_PLAN.md)
+- [`pre-live amendment`](../rebuttal_20260726/gpt_stepgame_cloud_package/PRELIVE_AMENDMENT.md)
+- [`full result report`](../rebuttal_20260726/gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/RESULTS.md)
+- [`full 4,320 records`](../rebuttal_20260726/gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/results.json)
+- [`recomputed statistics`](../rebuttal_20260726/gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/statistics.json)
+- [`7,727-file checksum manifest`](../rebuttal_20260726/gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/SHA256SUMS)
+
+### 7.3 冻结但尚未运行的 GPT-5.6 CLADDER protocol
 
 CLUTRR 结果与本地 CLADDER package 是两个不同实验。为在不选择性报告的前提
 下进一步测试 causal-task transfer，另已冻结 GPT-5.6
@@ -742,9 +809,9 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
    - 边界：这两个 interval 是 item-level；不能用来否定 across-seed concern。三 seed full matched replication 未完成。
 
 2. **只在专门 benchmark 上，不清楚是否迁移**
-   - 状态：已做直接跨 structured-task 测试，但结果为负；正面 generality concern 未解决。
-   - 数据：GPT-5.6 CLUTRR 上 Terra Structured2 17.81% vs Prose2 70.63%，Luna 22.19% vs 55.00%；两者 primary delta 均显著为负。n=7、Alarm、Asia 仍为同一 formal task；CLADDER legacy pilot 也为持平或负向。
-   - 边界：CLUTRR Turn 1 query-blind、Turn 2 story-free，是更强的 intermediate-sufficiency stress test，不是当前 Corr2Cause pipeline 的逐字段同构重跑；不能把负结果扩大为“所有 structured variants 都失败”。
+   - 状态：已有一项正向跨 structured-task 证据，但不能声称普遍迁移。
+   - 数据：StepGame 上 Terra/Luna 的 StructuredLLM-Prose2 分别为 +12.50/+51.94 pp，两个预声明检验均通过；CLUTRR 两个模型仍显著为负。
+   - 边界：StepGame 在已知 CLUTRR 阴性后选择并冻结；Structured 低于近 ceiling Direct，且不涉及 intervention/SCM。CLUTRR 的 Turn 1 query-blind、Turn 2 story-free，是更强的 intermediate-sufficiency stress test，不能把该阴性结果扩大为“所有 structured variants 都失败”。n=7、Alarm、Asia 仍为同一 formal task；CLADDER legacy pilot 也为持平或负向。
 
 3. **baseline seeds 73.0 / 80.9 / 78.5 为什么波动**
    - 状态：描述性解释。
@@ -764,8 +831,9 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
    - 边界：full-1162 decomposition 的 source run 没有 immutable model revision，只是 C 级描述性补充；不能替代新的 A 级 gold intervention。
 
 2. **scope 窄，未验证 interventions / SCM / real-world claims**
-   - 状态：直接测试已完成，但不支持正向迁移；scope limitation 仍成立。
-   - 数据：GPT-5.6 CLUTRR 两个模型的 Structured2 均显著低于 Prose2，Gold1 也只有 34.06%；generated graph families 只能作为 Corr2Cause 内相邻证据，CLADDER legacy pilot 同样不支持正向跨任务泛化。
+   - 状态：另一类 structured deduction 已有正向迁移证据；更广的 causal-task limitation 仍成立。
+   - 数据：StepGame 上 Terra/Luna 的 StructuredLLM-Prose2 分别为 +12.50/+51.94 pp，两个预声明 primary tests 均通过；CLUTRR 仍显著为负。
+   - 边界：这只支持 task-specific latent-object recipe 对 spatial relational deduction 的有限迁移，不支持 intervention、SCM、counterfactual 或 real-world causal claims。
 
 3. **Paraphrase-OOD、larger graph、cross-model 仍 single seed**
    - 状态：未完全解决。
@@ -776,12 +844,14 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 | Meta-review 项 | 当前证据状态 | 数据层面边界 |
 |---|---|---|
 | 1. multi-seed robustness | **部分解决；A 级 full matched campaign 在跑** | 历史 seed 42/62 paired gain 均为正，balanced-200 structured 更稳定；24-job 完成前不能声称 across-seed concern 已解决 |
-| 2. broader causal / structured tasks | **已直接测试但为负；正面 generality 未解决** | GPT-5.6 CLUTRR 上 Structured2-Prose2：Terra -52.81 pp、Luna -32.81 pp；Gold1 仅 34.06%。完整结果必须作为 boundary condition 保留，不能支持正面 transfer claim |
+| 2. broader causal / structured tasks | **已有一项正向 structured-task transfer；普遍 causal transfer 未建立** | StepGame StructuredLLM-Prose2：Terra +12.50 pp、Luna +51.94 pp，两个预声明检验均通过；但 CLUTRR 两模型显著为负，StepGame Structured 也低于 Direct ceiling，且未测试 intervention/SCM |
 | 3. graph generation vs graph reasoning | **A 级 gold n=128 seed-42 已完成，另有 C 级 full-1162 query decomposition；seed-52/62 在跑** | n=128 净 gain 来自 Turn-1 coverage；full-1162 的 980 个 valid graph 上 Turn-2/graph agreement 98.57%，solver sensitivity 仅 12 个 pure readout error；legacy source 未 pin revision |
 | 4. intermediate validity and validity-preserving perturbation | **scramble confound 已解决；模型生成图有效率已量化** | valid counterfactual 29.17% flip vs 3.13% serialization control；事后 paired answer-flip 差 +26.04 pp、triplet-bootstrap 95% CI [+19.27,+32.81]、McNemar p=8.14e-13；n=64 graph-valid 53/64，legacy constrained full split 928/1162；schema 仍不保证 validity，premise–counterfactual graph 冲突仍需披露 |
 
-这四项中，第 3 项和第 4 项的大部分已有正面、逐样本可审计证据；第 1 项取决于
-当前 full-seed campaign 的最终六个完整 arm；第 2 项不能用现有数据正面回答。
+这四项中，第 2、3、4 项已有边界明确、逐样本可审计的正面证据；第 1 项取决于
+当前 full-seed campaign 的最终六个完整 arm。第 2 项只解决了“另一类
+structured deduction 是否存在迁移证据”，没有解决更强的 causal/SCM
+generality，且必须同时报告 CLUTRR 阴性边界。
 本文只记录证据状态，不替作者决定 rebuttal 措辞。
 
 ## 10. 明确不要引用的结果
@@ -794,6 +864,11 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 - 只报告 Luna 而隐藏 Terra：属于 model-selection/cherry-picking；两个预声明角色必须一起给出。
 - 把新 CLUTRR 实验写成正向 generalization evidence，或隐藏 Prose2/Gold1：
   两个模型的预声明 primary delta 均显著为负；它只能作为范围边界和 limitation。
+- 把 StepGame 写成 Structured 优于 Direct，或写成普遍 causal transfer：
+  Direct1 为 99.72/99.44%，StructuredLLM 为 83.06/71.39%；StepGame 只支持
+  相对 TwoTurn-Prose 的 task-specific latent-object recipe transfer。
+- 隐藏 StepGame 是在观察 CLUTRR 阴性之后选择并冻结的 follow-up，或只报告
+  StepGame 而不披露 CLUTRR 阴性结果。
 - 用 Terra tool-choice compliance probe 声称 auto/forced 最终 accuracy 等价：probe 没有 Turn 2。
 - legacy seed variance decomposition 的推断性用法：明确标为 `DESCRIPTIVE_UNATTESTED`。
 
@@ -808,19 +883,24 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 3. full-1162 symbolic decomposition：980 个 exact-valid graph 上 Turn-2/graph agreement 98.57%；solver sensitivity 下 graph query correct 99.59%，pure readout error 1.22%；同时披露其 C 级 legacy provenance；
 4. 主结果 YES P 81.51→88.37、R 66.11→84.44，反驳“只多预测 YES”。
 5. GPT-5.6 Terra +0.60 pp（不显著）与 Luna +11.79 pp（显著）共同说明正向但模型依赖；配套报告 YES P/R/F1。
+6. StepGame StructuredLLM-Prose2：Terra +12.50 pp、97.5% CI
+   [+6.94,+18.06]、p=1.90e-6；Luna +51.94 pp、CI
+   [+45.28,+58.33]、p=3.27e-46；同时披露 CLUTRR 阴性、Direct ceiling 和
+   post-CLUTRR task-selection 顺序。
 
 优先级 2：
 
-6. Terra auto/forced 均 50/50 tool-call compliant，只用于 compliance 层面回应 inference-setting concern；
-7. Turn-1 61 schema-valid / 53 exhaustive graph-valid / 48 normalized exact-gold，以及 legacy full runs 928/1162、980/1162 graph-valid，用于量化而不是回避 CPDAG validity；
-8. seed 42 与 seed 62 的 paired delta 均为正，但同时承认缺 full matched 三 seed；
-9. n=7 / Alarm / Asia 只用于说明同一 formal task 内图族扩展。
+7. Terra auto/forced 均 50/50 tool-call compliant，只用于 compliance 层面回应 inference-setting concern；
+8. Turn-1 61 schema-valid / 53 exhaustive graph-valid / 48 normalized exact-gold，以及 legacy full runs 928/1162、980/1162 graph-valid，用于量化而不是回避 CPDAG validity；
+9. seed 42 与 seed 62 的 paired delta 均为正，但同时承认缺 full matched 三 seed；
+10. n=7 / Alarm / Asia 只用于说明同一 formal task 内图族扩展。
 
 必须主动披露：
 
-10. Gemma 未按同一 GPT protocol matched rerun，跨模型绝对比较仍不公平；
-11. GPT Terra 效应不显著，Luna 有已审计 parser repair/concurrency resume；
-12. scope 未扩展到 intervention / SCM；现有 CLADDER legacy pilot 为持平或负向，不能作为正面 transfer evidence；
-13. 新的 n=192 与 n=64 均是描述性冻结 pilot；full-1162 symbolic decomposition 虽覆盖完整 split，但 source revision 未 pin，也不是多 seed replication。
+11. Gemma 未按同一 GPT protocol matched rerun，跨模型绝对比较仍不公平；
+12. GPT Terra 效应不显著，Luna 有已审计 parser repair/concurrency resume；
+13. StepGame 在 CLUTRR 阴性之后选择，且 Structured 不优于 Direct；scope 仍未
+    扩展到 intervention / SCM，CLUTRR 和 CLADDER 阴性结果必须保留；
+14. 新的 n=192 与 n=64 均是描述性冻结 pilot；full-1162 symbolic decomposition 虽覆盖完整 split，但 source revision 未 pin，也不是多 seed replication。
 
 机器可读索引与精确 SHA-256：[`final_evidence_index.json`](final_evidence_index.json) 和 [`final_checksums.sha256`](final_checksums.sha256)。

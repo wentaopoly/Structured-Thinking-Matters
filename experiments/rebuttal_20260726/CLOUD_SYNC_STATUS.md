@@ -81,6 +81,15 @@ still pending.
   2,560 terminal arm records, raw responses, 640 durable item-model
   checkpoints, recovery/qualification provenance, 1,856-file SHA-256
   manifest, source freeze, code, tests, and the negative primary result;
+- the complete GPT-5.6 StepGame follow-up imported from remote commit
+  `29f6feca71fd8a2926d77be99674882a3086863d`, including 4,320 unique
+  item-model-arm records, raw request/response audits, frozen source and
+  360-item balanced manifest, qualification/recovery provenance, a
+  7,727-file result manifest, code and 79 passing tests. The prespecified
+  `StructuredLLM-Prose2` primary is positive for both Terra (+12.50 pp) and
+  Luna (+51.94 pp); the package also retains the near-ceiling Direct arms
+  and the disclosure that StepGame was selected after the negative CLUTRR
+  result but frozen before the first full StepGame request;
 - the frozen, unrun GPT-5.6 Luna/Terra CLADDER cross-task package,
   dataset/manifest hashes, and fail-closed smoke-to-full gate; it contains
   no outcome evidence.
@@ -127,10 +136,12 @@ snapshot. Every citable artifact is listed in
   GitHub API: `PRIVATE`;
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
-- current local evidence commit:
+- pre-StepGame local evidence snapshot commit:
   `716bba6aa555719be2b3b8e93e430e7ac88c1d00`;
 - remote `rebuttal/gpt56-matched-v1` is present at source commit
-  `c868f8ff6b80fc632ff6832140fd8cd0c9fb081c`;
+  `29f6feca71fd8a2926d77be99674882a3086863d`;
+- the StepGame data package is integrated locally through commit
+  `cf821383ece607d5c326a55203b0adf1c5ca283e`;
 - the current session's push was not executed because the approval gate
   requires an explicit user confirmation of the exact GitHub repository and
   branch before unpublished rebuttal artifacts may leave the machine.

@@ -1,4 +1,4 @@
-# GPT-5.6 云端 matched 实验：结果审计与 rebuttal 证据边界
+# GPT-5.6 云端 matched 与跨任务实验：结果审计与 rebuttal 证据边界
 
 更新时间：2026-07-26（Europe/Paris）
 
@@ -89,14 +89,15 @@ trade-off，应主动披露。
 因此该关切被“部分且直接地缓解”，但不能声称完全消除了 inference-setting
 confound。
 
-### Exhf / DnNq：跨模型与任务范围
+### Exhf / DnNq：跨模型
 
 - 两个当前闭源 GPT-5.6 模型都出现正向差值，补强了“效果不只存在于 Qwen”
   的跨模型证据。
 - Terra 与 Luna 效应差异很大，反而要求我们把主张限定为“structured
   externalization can help”，而不是“稳定带来同等幅度提升”。
-- 两个实验仍然只在 Corr2Cause 上，不能解决 interventions、SCM、真实世界
-  causal claims 或其他 structured deduction benchmark 的任务外泛化问题。
+- 仅靠上述 Corr2Cause 实验不能解决 interventions、SCM、真实世界 causal
+  claims 或其他 structured deduction benchmark 的任务外泛化问题；StepGame
+  follow-up 的独立结论见第 6 节。
 
 ### 这组 GPT 数据不能解决的关切
 
@@ -135,12 +136,67 @@ prompt、schema 和 request 参数，未发现语义漂移，但这不等于 v6 
 - `gpt_matched_cloud_package/published_results/luna_runtime_repair_v8_c64.json`
 - `gpt_matched_cloud_package/published_results/RELEASE_ASSET_SHA256SUMS.txt`
 
-## 6. 总体判断
+## 6. StepGame 跨任务 follow-up
+
+云端分支随后增加了冻结的 StepGame spatial-relation deduction 实验。它使用
+官方 corrected-noise 数据，冻结 360 个样本：
+`k={4,6,8,10}` × 9 个 relation labels × 每 cell 10；Terra 与 Luna 使用
+相同 IDs。Turn 1 query-blind、Turn 2 story-free，六个 arms 的 protocol
+failure 都保留在每个 cell 固定 `n=360` 分母中。
+
+预声明 primary 是 `StructuredLLM - Prose2`。这是最直接的 matched control：
+两者都是两轮流程，区别是 Turn 1 的自由 prose 与 typed spatial graph。
+
+| Model | Prose2 | StructuredLLM | Delta | 97.5% paired bootstrap CI | Exact McNemar p |
+|---|---:|---:|---:|---:|---:|
+| GPT-5.6 Terra | 70.56% | 83.06% | **+12.50 pp** | **[+6.94,+18.06] pp** | **1.90e-6** |
+| GPT-5.6 Luna | 19.44% | 71.39% | **+51.94 pp** | **[+45.28,+58.33] pp** | **3.27e-46** |
+
+两个模型均通过预声明门槛。收益主要来自 reliable materialization/coverage：
+Terra 从 73.61% 提高到 89.17%，Luna 从 19.44% 提高到 72.50%；已经成功
+materialize 后的 conditional accuracy 没有相应改善证据。
+
+Direct1 对 Terra/Luna 分别为 99.72/99.44%，高于 StructuredLLM 的
+83.06/71.39%。因此该实验支持的是：
+
+> task-specific latent-object externalization 可从 CPDAG deduction 迁移到
+> 另一类 spatial relational structured deduction。
+
+它不支持 Structured 优于 Direct，也不建立 intervention、SCM 或
+counterfactual transfer。StepGame 是在看到并保留 CLUTRR 阴性结果之后选择，
+但在第一次 full StepGame campaign request 之前冻结；应把它写成有明确边界的
+前瞻性 follow-up，而不是独立预注册 replication。
+
+本地独立复核：
+
+- 4,320/4,320 唯一 `(item, model, arm)` records；
+- 360 个 frozen IDs、四个 hop strata、九个 label strata 精确覆盖；
+- GoldSolver dev 36/36、test 360/360；
+- 7,727/7,727 package files 通过 SHA-256；
+- 79/79 tests 通过；
+- 从 `results.json` 重跑 20,000 次 bootstrap 后，
+  `statistics.json` byte-identical；
+- 3,797 对 request/response audits、0 invalid response envelopes；
+- qualification 256/256、freeze/source/protocol/run identity hashes 全部通过；
+- 未发现 API credential；429 attempts 与一次复用相同 idempotency key 的
+  unknown-transport recovery 均保留。
+
+证据路径：
+
+- `gpt_stepgame_cloud_package/FROZEN_PLAN.md`
+- `gpt_stepgame_cloud_package/PRELIVE_AMENDMENT.md`
+- `gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/RESULTS.md`
+- `gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/results.json`
+- `gpt_stepgame_cloud_package/results/full_llm-proxy.ftai.chat__20260726T171227Z__stepgame-cross-task-v2__base-8840f60/statistics.json`
+
+## 7. 总体判断
 
 对 rebuttal **总体有利，但属于“混合且需要限定”的证据**：
 
 - 强有利：Luna 的显著提升；YES 类指标；同模型 auto/forced compliance probe；
-  两个当前 GPT 模型都为正向差值。
+  两个当前 GPT 模型在 Corr2Cause 都为正向差值；StepGame 上相对两轮 prose
+  control 的预声明 primary 在两个模型上均显著为正。
 - 温和有利：Terra 错误数从 47 降到 40、YES F1 提高，但 accuracy 差异不显著。
 - 风险：效应强烈依赖模型；Terra 有 precision trade-off；GPT-5.4-mini
-  已下线；仍然没有任务外泛化证据。
+  已下线；StepGame 不优于 near-ceiling Direct，CLUTRR 显著为负，且仍没有
+  intervention / SCM / counterfactual transfer 证据。
