@@ -500,7 +500,15 @@ seed-42 shard-01/02 虽已形成
 shard 都完成并按原始 1,162 ID 确定性聚合后，才可加入 rebuttal 的
 full-split seed 结论。
 
-自动聚合器当前报告 8 个缺失 shard key、0 个 invalid key、0 个 validation
+仅作为运行健康检查，当前已有 6 个 baseline/structured 同 seed、同 shard
+的完整配对：seed-42 的 shards 01/02/03、seed-52 的 shards 01/02，以及
+seed-62 的 shard 02。Accuracy 差值中 5/6 为正，1/6 为 -0.69 pp；YES F1
+差值中 5/6 为正，1/6 为 0。把这 1,744 个已完成 paired rows 机械合并时，
+accuracy 为 93.12%→95.18%（+2.06 pp）。这只是方向性 health check：
+完成顺序可能与生成长度相关，且缺失 shard 不是随机子集，所以不得引用为
+full-split、seed-level 或显著性结果。
+
+自动聚合器当前报告 7 个缺失 shard key、0 个 invalid key、0 个 validation
 error，且 `outcome_evidence=false`。它只有在六个 method/seed arm 均精确覆盖
 1,162 个冻结 ID 后才会计算 matched seed 与 three-seed 结果，因此运行中的
 partial shard 不会被误用为 rebuttal outcome。
@@ -524,6 +532,7 @@ partial shard 不会被误用为 rebuttal outcome。
 - [`eleventh-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1812Z.json)
 - [`fourteen-shard batch validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1944Z.json)
 - [`sixteen-shard batch validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T2038Z.json)
+- [`seventeen-shard validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T2130Z.json)
 
 ## 6. Gemma / GPT inference-setting mismatch
 
