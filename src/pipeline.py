@@ -10,6 +10,7 @@ within one conversation, enforced by regex-constrained decoding.
 """
 
 import json
+import inspect
 import logging
 import os
 import tempfile
@@ -18,6 +19,36 @@ from typing import Optional
 
 import pandas as pd
 from datasets import load_dataset
+
+
+def _patch_transformers_config_register_for_vllm() -> None:
+    """Allow old vLLM to import with newer Transformers.
+
+    vLLM 0.9.1 registers a local AIMv2 config at import time, while newer
+    Transformers releases already define ``aimv2``.  The duplicate registration
+    is import-time only and unrelated to the causal experiments.  Make that one
+    registration idempotent so petko's image can pair its vLLM with a newer
+    Transformers release that knows Qwen3.5 configs.
+    """
+    try:
+        from transformers.models.auto.configuration_auto import AutoConfig
+    except Exception:
+        return
+
+    register = AutoConfig.register
+    if getattr(register, "_structured_thinking_safe_register", False):
+        return
+
+    def safe_register(model_type, config, exist_ok=False):
+        if model_type == "aimv2":
+            exist_ok = True
+        return register(model_type, config, exist_ok=exist_ok)
+
+    safe_register._structured_thinking_safe_register = True
+    AutoConfig.register = safe_register
+
+
+_patch_transformers_config_register_for_vllm()
 from vllm import LLM, SamplingParams
 
 
@@ -61,6 +92,23 @@ def _safe_read_json(path: Path) -> Optional[dict]:
         return json.loads(text)
     except (FileNotFoundError, json.JSONDecodeError):
         return None
+
+
+def _vllm_supports_language_model_only() -> bool:
+    try:
+        from vllm.engine.arg_utils import EngineArgs
+    except Exception:
+        return "language_model_only" in inspect.signature(LLM).parameters
+    return "language_model_only" in inspect.signature(EngineArgs).parameters
+
+
+def _vllm_engine_arg_supported(name: str) -> bool:
+    try:
+        from vllm.engine.arg_utils import EngineArgs
+    except Exception:
+        return name in inspect.signature(LLM).parameters
+    return name in inspect.signature(EngineArgs).parameters
+
 
 from .config import ExperimentConfig
 from .evaluate import extract_answer
@@ -210,7 +258,29 @@ class Pipeline:
             gpu_memory_utilization=config.model.gpu_memory_utilization,
             max_model_len=config.model.max_model_len,
             tokenizer_mode=config.model.tokenizer_mode,
+            trust_remote_code=config.model.trust_remote_code,
         )
+        if config.model.model_revision:
+            llm_kwargs["revision"] = config.model.model_revision
+        if config.model.tokenizer_revision:
+            llm_kwargs["tokenizer_revision"] = config.model.tokenizer_revision
+        if config.model.language_model_only and _vllm_supports_language_model_only():
+            llm_kwargs["language_model_only"] = True
+        gdn_prefill_backend = os.environ.get("QWEN_GDN_PREFILL_BACKEND", "").strip()
+        if gdn_prefill_backend and _vllm_engine_arg_supported("gdn_prefill_backend"):
+            llm_kwargs["gdn_prefill_backend"] = gdn_prefill_backend
+        enforce_eager = os.environ.get("QWEN_ENFORCE_EAGER", "").strip().lower()
+        if enforce_eager in {"1", "true", "yes"}:
+            if not _vllm_engine_arg_supported("enforce_eager"):
+                raise RuntimeError(
+                    "QWEN_ENFORCE_EAGER requested but this vLLM runtime does "
+                    "not expose the enforce_eager engine argument"
+                )
+            llm_kwargs["enforce_eager"] = True
+            logger.warning(
+                "Eager execution enabled by QWEN_ENFORCE_EAGER; CUDA graphs "
+                "are disabled for this hardware-specific run"
+            )
         # xgrammar (vllm default) has compatibility issues with non-Qwen
         # tokenizers: Mistral (FSM traversal >12min), Gemma 4 (regex not
         # enforced correctly). Outlines handles all regex patterns reliably.
@@ -606,6 +676,12 @@ class Pipeline:
             logger.info("Turn-2 probe enabled: %s", probe_mode)
         if drop_fields:
             logger.info("Turn-2 schema ablation: dropping fields {%s}", drop_fields)
+        oracle_cpdags = None
+        if probe_mode == "oracle_cpdag":
+            with open(self.config.oracle_cpdag_path) as _f:
+                oracle_cpdags = json.load(_f)
+            logger.info("Oracle-CPDAG mode (E5): loaded %d reference graphs from %s",
+                        len(oracle_cpdags), self.config.oracle_cpdag_path)
         _scramble_mode_map = {
             "scrambled_cpdag":          "all",
             "scrambled_skeleton_only":  "skeleton_only",
@@ -613,6 +689,8 @@ class Pipeline:
             "scrambled_directed_only":  "directed_only",
         }
         for i, ((premise, hypothesis), kg) in enumerate(zip(parsed, kgs)):
+            if oracle_cpdags is not None and i < len(oracle_cpdags):
+                kg = oracle_cpdags[i]  # E5: replace emitted turn-1 graph with reference CPDAG
             if kg:
                 # Apply probe / ablation modifications to the analysis dict
                 kg_for_turn2 = kg

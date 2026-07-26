@@ -6,6 +6,10 @@ from typing import Optional
 @dataclass
 class ModelConfig:
     model_id: str = "Qwen/Qwen3.5-27B"
+    # Immutable Hugging Face revision used for both model and tokenizer.
+    # Empty preserves the historical behavior for legacy runs.
+    model_revision: str = ""
+    tokenizer_revision: str = ""
     tensor_parallel_size: int = 2       # 2x A6000
     gpu_memory_utilization: float = 0.88
     max_model_len: int = 32768
@@ -16,6 +20,8 @@ class ModelConfig:
     top_k: int = 0          # vllm default; Qwen3 thinking-mode recommends 20
     min_p: float = 0.0       # vllm default; Qwen3 thinking-mode recommends 0.0
     tokenizer_mode: str = "auto"  # "auto" (HF, Qwen/Gemma) or "mistral" (Magistral/Mistral)
+    trust_remote_code: bool = False
+    language_model_only: bool = False
 
 
 @dataclass
@@ -70,6 +76,10 @@ class ExperimentConfig:
     # Schema-field ablation: comma-separated field names to drop from CPDAG
     # tool result before turn-2. e.g. "non_adjacent,undirected".
     drop_fields: str = ""
+    # E5 oracle-CPDAG upper bound: path to a JSON list of reference CausalAnalysis
+    # dicts (one per instance, in dataset order). When probe_mode == "oracle_cpdag",
+    # the emitted turn-1 graph is replaced with the oracle before turn-2.
+    oracle_cpdag_path: str = ""
     # Baseline prompt variant: "enhanced" (default — SYSTEM_BASELINE_ENHANCED)
     # or "struct" (SYSTEM_STRUCTURED_V2 — for instruction-matched baseline,
     # see REVIEWER_REPORT.md W1).

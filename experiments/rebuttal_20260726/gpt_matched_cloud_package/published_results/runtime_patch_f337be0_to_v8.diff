@@ -1,0 +1,350 @@
+diff --git a/experiments/rebuttal_20260726/gpt_matched_cloud_package/README.md b/experiments/rebuttal_20260726/gpt_matched_cloud_package/README.md
+index c3bd5b2..f61e771 100644
+--- a/experiments/rebuttal_20260726/gpt_matched_cloud_package/README.md
++++ b/experiments/rebuttal_20260726/gpt_matched_cloud_package/README.md
+@@ -20,13 +20,13 @@ export LLM_PROXY_BASE_URL='https://approved-proxy.example/v1'
+ export LLM_PROXY_API_KEY='secret' # API_KEY is also accepted
+ export GPT_MATCHED_ENDPOINT_SNAPSHOT='immutable-provider-snapshot-id'
+ python gpt_matched_preflight.py --model gpt-5.6-terra --execute
+-python gpt_matched_runner.py --manifest manifests/corr2cause_smoke.jsonl --model gpt-5.6-terra --output results/smoke_terra
++python gpt_matched_runner.py --manifest manifests/corr2cause_smoke.jsonl --model gpt-5.6-terra --output results/smoke_terra --max-pairs-in-flight 64
+ python gpt_matched_validate.py --manifest manifests/corr2cause_smoke.jsonl --results results/smoke_terra --output results/smoke_terra/metrics.json
+ python gpt_matched_archive.py --results results/smoke_terra --output archives/smoke_terra.tar.gz
+ ```
+
+ For the full experiment replace the manifest with `manifests/corr2cause_full.jsonl` and use
+-a fresh output directory. `--max-pairs-in-flight` defaults to 1 and allows 1–4 independent
++a fresh output directory. `--max-pairs-in-flight` defaults to 1 and allows 1–64 independent
+ example pairs; each pair retains its deterministic internally alternating `BS`/`SB` arm
+ order. Checkpoints are atomically replaced after every request attempt, successful turn, and
+ completed arm. Resume rejects model, snapshot, config, endpoint, concurrency, or
+@@ -71,14 +71,17 @@ per-variable metrics, paired contingency, exact McNemar p, and bootstrap paired-
+ `gpt_toolchoice_probe.py` is a separate, counterbalanced 50-item, same-model/window
+ descriptive auto-vs-name-forced Turn-1 compliance probe. Auto text-only or malformed output
+ is recorded once as noncompliance and never semantically retried; its report is a compliance
+-rate, not a controlled GPT/Gemma comparison. Any absolute cross-model comparison remains
+-descriptive.
++rate, not a controlled GPT/Gemma comparison. It accepts the same 1–64
++`--max-pairs-in-flight` range, runs independent examples concurrently, and preserves the
++counterbalanced `auto_forced` or `forced_auto` order within each example. Resume requires
++the same probe concurrency value. Any absolute cross-model comparison remains descriptive.
+
+ ```bash
+ python gpt_toolchoice_probe.py \
+   --manifest manifests/corr2cause_smoke.jsonl \
+   --model gpt-5.6-terra \
+-  --output results/toolchoice_probe_terra
++  --output results/toolchoice_probe_terra \
++  --max-pairs-in-flight 64
+ ```
+
+ ```bash
+@@ -87,3 +90,11 @@ python -m unittest discover -s tests -v
+
+ The provider-snapshot string is an operator attestation; local code cannot prove provider
+ weights, hidden routing, or service changes are immutable.
++
++This derived runtime package materializes the SDK-computed `output_text` property for durable
++response serialization and enables user-authorized concurrency without changing protocol
++semantics. Its final-answer parser recognizes the documented terminal `Answer: Yes` or
++`Answer: No` suffix and an exact terminal Markdown bold wrapper (`**Answer: Yes**` or
++`**Answer: No**`) as derived runtime repairs, while preserving the frozen parser's
++case-insensitive bare final-line `Yes`/`No` tolerance (including trailing `.`/`!`); the frozen
++prompt still requires the literal marker.
+diff --git a/experiments/rebuttal_20260726/gpt_matched_cloud_package/SHA256SUMS b/experiments/rebuttal_20260726/gpt_matched_cloud_package/SHA256SUMS
+index 0c57667..5e83839 100644
+--- a/experiments/rebuttal_20260726/gpt_matched_cloud_package/SHA256SUMS
++++ b/experiments/rebuttal_20260726/gpt_matched_cloud_package/SHA256SUMS
+@@ -1,16 +1,16 @@
+-e663bb227f5cc6ac5f508e770590ed9f245bf9ec16a092f0276a051d1cd6abbb  README.md
++bff6b7eeeeedf3bf459f952272fe1df62ca1a6f8b25872070ddf7b8d8f813e6f  README.md
+ d372da50fba27d6373f86a2417ae7ab6927e0f642dffc878439ed3047b433455  requirements.txt
+ b96e3408550250927230f75356c785745d697eab1fe6bf3ca1e607db4690c769  gpt_matched_common.py
+ 9670e406f237aa9760876d8811ae34507d90b0d37d0b93793aa0b00161207691  gpt_matched_frozen_protocol.py
+ 6d0b1187d0716a1847408cc8d8fbce0a12324397f959367733ab632d4ec2f30a  gpt_matched_manifest.py
+-665dba6dfb62e1f5aac4fba61d31b16a3c6a50f05bf8db07864cfedf31c48d17  gpt_matched_runner.py
++24f54714dddc37273a9e3e7ed68ce0272ca7fc28c561836cf48ad895d612c410  gpt_matched_runner.py
+ a06f4e7b5f1aa60dc3703a4cc3e2d061cbf342bb945179c0f18ff9ffa64b4145  gpt_matched_validate.py
+ f4a1b8664f6accc18dccb5ad007db97298d04e2acd04908eed2bb79c678389f0  gpt_matched_archive.py
+ fd4e0b4dc1cc46dfa5d8512cdc3b296ec4bcf7640eed2eb19bd1898270d785f4  gpt_matched_preflight.py
+-b12063226c17fea0c88daf2c6bd47e56a9e7dce0688e65c381153888a8eaa1df  gpt_toolchoice_probe.py
++549a254cf0ecd444460ada88a6c36a73c72de5c9329c35677151cd909678cac2  gpt_toolchoice_probe.py
+ c7bc74205a19627a9c185258d04317a42b5ed9088dce9f98cbdb76f6ce9520be  data/corr2cause_test.csv
+ f29051b9acc61b8bdbfaa002ecb11908ddf430e902dd0fc9ba85bfe80ccab7bf  manifests/corr2cause_full.jsonl
+ 0911935c617f54893cceee2ba41212325dc105da2bde51441d36afffba3097b9  manifests/corr2cause_full.jsonl.meta.json
+ 4aa1f11fd145a1a1e654d6bf1113ea865124530a92d235fc6013946e5d0e9553  manifests/corr2cause_smoke.jsonl
+ 6082c9c87fc269daf322fc3e0430a29c508ac0a232532f2acdcafccce87b3b66  manifests/corr2cause_smoke.jsonl.meta.json
+-e27452fb0fb4da52a87b147f4b3f4580e8d06f70a10211d219eb35fca575ab67  tests/test_gpt_matched.py
++9728744aa5d2944ec983632cabda4c706a1d6b6be7ca9b8e56f33fa78e0885c7  tests/test_gpt_matched.py
+diff --git a/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_matched_runner.py b/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_matched_runner.py
+index d7917ef..39438c8 100644
+--- a/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_matched_runner.py
++++ b/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_matched_runner.py
+@@ -8,19 +8,37 @@ from gpt_matched_common import MANIFEST_REGISTRY, MODELS, PROTOCOL, atomic_json,
+ from gpt_matched_frozen_protocol import CAUSAL_ANALYSIS_TOOL, SYSTEM_BASELINE_TWO_TURN_FREE_ANALYSIS, SYSTEM_BASELINE_TWO_TURN_FREE_ANSWER, SYSTEM_STRUCTURED_V2_TURN1, SYSTEM_STRUCTURED_V2_TURN2, exact_analysis, free_analysis_prompt, free_answer_prompt, split_question, tool_result_v2
+
+ ROOT=Path(__file__).resolve().parent
++MAX_PAIRS_IN_FLIGHT=64
+ def code_hashes(): return {p.name:sha256_file(p) for p in (ROOT/"gpt_matched_frozen_protocol.py",ROOT/"gpt_matched_runner.py",ROOT/"gpt_matched_common.py")}
++def validate_max_pairs_in_flight(value):
++    if isinstance(value,bool):
++        raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}")
++    try: parsed=int(value)
++    except (TypeError,ValueError) as error: raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}") from error
++    if not 1<=parsed<=MAX_PAIRS_IN_FLIGHT: raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}")
++    return parsed
+ def require_env():
+     base=os.environ.get("LLM_PROXY_BASE_URL"); key=os.environ.get("LLM_PROXY_API_KEY") or os.environ.get("API_KEY"); snapshot=os.environ.get("GPT_MATCHED_ENDPOINT_SNAPSHOT")
+     if not base or not key or not snapshot: raise SystemExit("LLM_PROXY_BASE_URL, LLM_PROXY_API_KEY (or API_KEY), and GPT_MATCHED_ENDPOINT_SNAPSHOT are required")
+     return safe_base_url(base),key,snapshot
+ def dumped(x): return x.model_dump() if hasattr(x,"model_dump") else x
++def persisted_response(response):
++    raw=dumped(response)
++    if not isinstance(raw,dict): return raw
++    text=get(response,"output_text",None)
++    return {**raw,"output_text":text} if isinstance(text,str) else raw
+ def get(x,key,default=None): return x.get(key,default) if isinstance(x,dict) else getattr(x,key,default)
+ def output_items(x): return list(get(x,"output",[]) or [])
+ def output_text(x): return get(x,"output_text","") or ""
+ def final_answer(text):
+-    lines=[x.strip().lower().rstrip(".!") for x in text.splitlines() if x.strip()]
+-    if lines and lines[-1] in {"answer: yes","yes"}: return 1
+-    if lines and lines[-1] in {"answer: no","no"}: return 0
++    stripped=text.rstrip(); lowered=stripped.lower()
++    suffixes=(("**answer: yes**",1),("**answer: no**",0),("answer: yes",1),("answer: no",0))
++    for suffix,prediction in suffixes:
++        if lowered.endswith(suffix):
++            start=len(stripped)-len(suffix)
++            if start==0 or stripped[start-1].isspace(): return prediction
++    lines=[line.strip().lower().rstrip(".!") for line in text.splitlines() if line.strip()]
++    if lines and lines[-1] in {"yes","no"}: return int(lines[-1]=="yes")
+     raise ValueError("unresolved final answer: missing or ambiguous final Yes/No")
+ def one_call(response):
+     calls=[x for x in output_items(response) if get(x,"type")=="function_call"]
+@@ -50,7 +68,7 @@ class Caller:
+         for attempt in range(start,6):
+             event={"timestamp":utcnow(),"event":"request_started","api":"responses","turn":turn,"attempt":attempt,"endpoint":self.base,"endpoint_snapshot":self.snapshot,"request":request}; arm["events"].append(event); self.save()
+             try:
+-                response=self.client.responses.create(**request,timeout=480); raw=dumped(response)
++                response=self.client.responses.create(**request,timeout=480); raw=persisted_response(response)
+                 arm["turns"][str(turn)]={"request":request,"response":raw,"saved_at":utcnow()}; event.update({"event":"response","response_id":get(response,"id"),"response_model":get(response,"model"),"received_at":utcnow()}); self.save(); return raw
+             except Exception as e:
+                 event.update({"event":"request_error","error_type":type(e).__name__,"error":redact(str(e),self.key),"received_at":utcnow()}); self.save()
+@@ -97,7 +115,7 @@ def registry_examples(manifest):
+     if abs(sum(x["interleaving_order"]=="BS" for x in rows)-sum(x["interleaving_order"]=="SB" for x in rows))>1: raise SystemExit("manifest order is not balanced")
+     return rows,h
+ def main():
+-    p=argparse.ArgumentParser(); p.add_argument("--manifest",required=True); p.add_argument("--model",required=True,choices=MODELS); p.add_argument("--output",required=True); p.add_argument("--retry-errors",action="store_true"); p.add_argument("--max-pairs-in-flight",type=int,default=1,choices=range(1,5)); a=p.parse_args(); base,key,snapshot=require_env(); examples,mh=registry_examples(Path(a.manifest)); out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
++    p=argparse.ArgumentParser(); p.add_argument("--manifest",required=True); p.add_argument("--model",required=True,choices=MODELS); p.add_argument("--output",required=True); p.add_argument("--retry-errors",action="store_true"); p.add_argument("--max-pairs-in-flight",type=validate_max_pairs_in_flight,default=1); a=p.parse_args(); base,key,snapshot=require_env(); examples,mh=registry_examples(Path(a.manifest)); out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
+     expected={"protocol_config_sha256":config_hash(),"manifest_sha256":mh,"model":a.model,"model_sha256":hashlib.sha256(a.model.encode()).hexdigest(),"endpoint_snapshot":snapshot,"endpoint_snapshot_sha256":hashlib.sha256(snapshot.encode()).hexdigest(),"endpoint":base,"max_pairs_in_flight":a.max_pairs_in_flight}
+     runfile=out/"run.json"; prior=json.loads(runfile.read_text()) if runfile.exists() else None
+     if prior and any(prior.get(k)!=v for k,v in expected.items()): raise SystemExit("refusing resume: provenance drift")
+diff --git a/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_toolchoice_probe.py b/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_toolchoice_probe.py
+index b7fdf44..6ffab52 100644
+--- a/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_toolchoice_probe.py
++++ b/experiments/rebuttal_20260726/gpt_matched_cloud_package/gpt_toolchoice_probe.py
+@@ -1,42 +1,57 @@
+ #!/usr/bin/env python3
+ """Descriptive 50-item auto-vs-forced Turn-1 compliance probe; not a cross-model claim."""
+ from __future__ import annotations
+-import argparse, json, os
++import argparse, concurrent.futures, json, os
+ from pathlib import Path
+ from gpt_matched_common import MODELS, atomic_json, read_jsonl, safe_base_url, sha256_file, utcnow
+ from gpt_matched_frozen_protocol import CAUSAL_ANALYSIS_TOOL, SYSTEM_STRUCTURED_V2_TURN1, exact_analysis, split_question
+
+ SMOKE="4aa1f11fd145a1a1e654d6bf1113ea865124530a92d235fc6013946e5d0e9553"
++MAX_PAIRS_IN_FLIGHT=64
++def validate_max_pairs_in_flight(value):
++    if isinstance(value,bool):
++        raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}")
++    try: parsed=int(value)
++    except (TypeError,ValueError) as error: raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}") from error
++    if not 1<=parsed<=MAX_PAIRS_IN_FLIGHT: raise ValueError(f"max pairs in flight must be an integer from 1 to {MAX_PAIRS_IN_FLIGHT}")
++    return parsed
+ def compliant(raw):
+     calls=[x for x in raw.get("output",[]) if x.get("type")=="function_call"]
+     try: return len(calls)==1 and calls[0].get("name")=="CausalAnalysis" and bool(exact_analysis(calls[0].get("arguments","")))
+     except Exception: return False
+ def probe_order(example):
+     return "auto_forced" if example["interleaving_order"]=="BS" else "forced_auto"
++def probe_request(example,mode,model):
++    premise,hypothesis=split_question(example["question"])
++    return {"model":model,"input":[{"role":"system","content":SYSTEM_STRUCTURED_V2_TURN1},{"role":"user","content":f"Question: {premise}\nCan we deduce the following: {hypothesis}?"}],"reasoning":{"effort":"high"},"tools":[CAUSAL_ANALYSIS_TOOL],"tool_choice":"auto" if mode=="auto" else {"type":"function","name":"CausalAnalysis"},"max_output_tokens":32768}
++def run_example(example,out,base,key,snapshot,model,max_pairs_in_flight):
++    from openai import OpenAI
++    path=out/(example["example_id"]+".json"); order=probe_order(example)
++    expected={"example_id":example["example_id"],"order":order,"model":model,"endpoint":base,"endpoint_snapshot":snapshot,"max_pairs_in_flight":max_pairs_in_flight}
++    state=json.loads(path.read_text()) if path.exists() else {**expected,"arms":{}}
++    if any(state.get(k)!=v for k,v in expected.items()): raise RuntimeError("probe resume provenance drift")
++    client=OpenAI(base_url=base,api_key=key,timeout=480)
++    for mode in order.split("_"):
++        if mode in state["arms"]: continue
++        req=probe_request(example,mode,model); state["arms"][mode]={"request":req,"started_at":utcnow()}; atomic_json(path,state)
++        try:
++            response=client.responses.create(**req,timeout=480); raw=response.model_dump()
++            state["arms"][mode].update({"response":raw,"response_model":response.model,"compliant":compliant(raw),"received_at":utcnow()})
++        except Exception as error:
++            state["arms"][mode].update({"transport_error":type(error).__name__,"received_at":utcnow()})
++        atomic_json(path,state) # no semantic retry: auto text/malformed is one recorded noncompliance
++    return path
+ def main():
+-    p=argparse.ArgumentParser(); p.add_argument("--manifest",default="manifests/corr2cause_smoke.jsonl"); p.add_argument("--model",required=True,choices=MODELS); p.add_argument("--output",required=True); a=p.parse_args()
++    p=argparse.ArgumentParser(); p.add_argument("--manifest",default="manifests/corr2cause_smoke.jsonl"); p.add_argument("--model",required=True,choices=MODELS); p.add_argument("--output",required=True); p.add_argument("--max-pairs-in-flight",type=validate_max_pairs_in_flight,default=1); a=p.parse_args()
+     if sha256_file(a.manifest)!=SMOKE: raise SystemExit("probe is registry-locked to shipped 50-item smoke manifest")
+     base=safe_base_url(os.environ["LLM_PROXY_BASE_URL"]); key=os.environ.get("LLM_PROXY_API_KEY") or os.environ.get("API_KEY")
+     snapshot=os.environ.get("GPT_MATCHED_ENDPOINT_SNAPSHOT")
+     if not key or not snapshot: raise SystemExit("API key and GPT_MATCHED_ENDPOINT_SNAPSHOT are required")
+-    from openai import OpenAI
+-    client=OpenAI(base_url=base,api_key=key,timeout=480); out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
+-    for ex in read_jsonl(a.manifest):
+-        path=out/(ex["example_id"]+".json")
+-        order=probe_order(ex)
+-        state=json.loads(path.read_text()) if path.exists() else {"example_id":ex["example_id"],"order":order,"model":a.model,"endpoint":base,"endpoint_snapshot":snapshot,"arms":{}}
+-        if any(state.get(k)!=v for k,v in {"example_id":ex["example_id"],"order":order,"model":a.model,"endpoint":base,"endpoint_snapshot":snapshot}.items()): raise SystemExit("probe resume provenance drift")
+-        premise,hypothesis=split_question(ex["question"])
+-        for mode in state["order"].split("_"):
+-            if mode in state["arms"]: continue
+-            req={"model":a.model,"input":[{"role":"system","content":SYSTEM_STRUCTURED_V2_TURN1},{"role":"user","content":f"Question: {premise}\nCan we deduce the following: {hypothesis}?"}],"reasoning":{"effort":"high"},"tools":[CAUSAL_ANALYSIS_TOOL],"tool_choice":"auto" if mode=="auto" else {"type":"function","name":"CausalAnalysis"},"max_output_tokens":32768}
+-            state["arms"][mode]={"request":req,"started_at":utcnow()}; atomic_json(path,state)
+-            try:
+-                r=client.responses.create(**req,timeout=480); raw=r.model_dump(); state["arms"][mode].update({"response":raw,"response_model":r.model,"compliant":compliant(raw),"received_at":utcnow()})
+-            except Exception as e: state["arms"][mode].update({"transport_error":type(e).__name__,"received_at":utcnow()})
+-            atomic_json(path,state) # no semantic retry: auto text/malformed is one recorded noncompliance
+-    records=[json.loads((out/(ex["example_id"]+".json")).read_text()) for ex in read_jsonl(a.manifest)]
+-    report={"model":a.model,"endpoint_snapshot":snapshot,"manifest_sha256":SMOKE,"n_examples":len(records),"order_counts":{"auto_forced":sum(x["order"]=="auto_forced" for x in records),"forced_auto":sum(x["order"]=="forced_auto" for x in records)},"arms":{}}
++    out=Path(a.output); out.mkdir(parents=True,exist_ok=True); examples=read_jsonl(a.manifest)
++    with concurrent.futures.ThreadPoolExecutor(max_workers=a.max_pairs_in_flight) as pool:
++        list(pool.map(lambda example:run_example(example,out,base,key,snapshot,a.model,a.max_pairs_in_flight),examples))
++    records=[json.loads((out/(ex["example_id"]+".json")).read_text()) for ex in examples]
++    report={"model":a.model,"endpoint_snapshot":snapshot,"manifest_sha256":SMOKE,"max_pairs_in_flight":a.max_pairs_in_flight,"n_examples":len(records),"order_counts":{"auto_forced":sum(x["order"]=="auto_forced" for x in records),"forced_auto":sum(x["order"]=="forced_auto" for x in records)},"arms":{}}
+     for m in ("auto","forced"):
+         present=sum(m in x["arms"] for x in records); successful=sum("response" in x["arms"].get(m,{}) for x in records); compliant_n=sum(x["arms"].get(m,{}).get("compliant",False) for x in records)
+         models=sorted({x["arms"][m].get("response_model") for x in records if x["arms"].get(m,{}).get("response_model")})
+diff --git a/experiments/rebuttal_20260726/gpt_matched_cloud_package/tests/test_gpt_matched.py b/experiments/rebuttal_20260726/gpt_matched_cloud_package/tests/test_gpt_matched.py
+index 4ad5433..839c7de 100644
+--- a/experiments/rebuttal_20260726/gpt_matched_cloud_package/tests/test_gpt_matched.py
++++ b/experiments/rebuttal_20260726/gpt_matched_cloud_package/tests/test_gpt_matched.py
+@@ -1,18 +1,24 @@
+-import json, sys, unittest
++import concurrent.futures, json, sys, tempfile, threading, unittest
+ from pathlib import Path
+ from types import SimpleNamespace
++from unittest.mock import patch
+ ROOT=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT))
+ from gpt_matched_common import MANIFEST_REGISTRY, MODELS, safe_base_url
+ from gpt_matched_frozen_protocol import ANALYSIS_FIELDS, exact_analysis
+ from gpt_matched_manifest import rows
+-from gpt_matched_runner import Caller, execute_arm, final_answer, registry_examples
++from gpt_matched_runner import Caller, execute_arm, final_answer, persisted_response, registry_examples, validate_max_pairs_in_flight as runner_max_pairs
+ from gpt_matched_validate import classification, exact_mcnemar
+ from gpt_matched_validate import arm_events_valid
+-from gpt_toolchoice_probe import probe_order
++from gpt_toolchoice_probe import probe_order, run_example as probe_run_example, validate_max_pairs_in_flight as probe_max_pairs
+ DATASET=ROOT/"data"/"corr2cause_test.csv"
+ class R:
+     def __init__(self,text="",calls=()): self.id="r"; self.model="snapshot"; self.output_text=text; self.output=list(calls)
+     def model_dump(self): return {"id":self.id,"model":self.model,"output_text":self.output_text,"output":[x.model_dump() for x in self.output]}
++class PropertyTextR:
++    def __init__(self,text): self.id="property-r"; self.model="snapshot"; self._text=text; self.output=[]
++    @property
++    def output_text(self): return self._text
++    def model_dump(self): return {"id":self.id,"model":self.model,"output":[]}
+ class Call:
+     type="function_call"; name="CausalAnalysis"; call_id="c1"
+     def __init__(self,args): self.arguments=args
+@@ -22,6 +28,23 @@ class FakeResponses:
+     def create(self,**kw): self.calls.append(kw); return self.rs.pop(0)
+ class Fake:
+     def __init__(self,rs): self.responses=FakeResponses(rs)
++class ProbeClient:
++    instances=[]
++    barrier=None
++    thread_ids=set()
++    def __init__(self,**kwargs):
++        self.responses=ProbeResponses(self)
++        self.instances.append(self)
++class ProbeResponses(FakeResponses):
++    def __init__(self,client): super().__init__([R(),R()]); self.client=client
++    def create(self,**kw):
++        if not self.calls and self.client.barrier:
++            self.client.thread_ids.add(threading.get_ident())
++            self.client.barrier.wait(timeout=2)
++        return super().create(**kw)
++class RawResponse:
++    def __init__(self,raw,text): self.raw=raw; self.output_text=text
++    def model_dump(self): return self.raw
+ class Tests(unittest.TestCase):
+  def test_manifest_registry_and_fifty(self):
+     smoke=ROOT/"manifests/corr2cause_smoke.jsonl"; got,h=registry_examples(smoke)
+@@ -32,6 +55,17 @@ class Tests(unittest.TestCase):
+     with self.assertRaises(ValueError): exact_analysis(json.dumps(args))
+     self.assertEqual(final_answer("x\nAnswer: Yes"),1)
+     with self.assertRaises(ValueError): final_answer("maybe")
++ def test_final_answer_requires_documented_terminal_marker(self):
++    self.assertEqual(final_answer("Reason. Answer: No"),0)
++    self.assertEqual(final_answer("Reason. Answer: Yes"),1)
++    self.assertEqual(final_answer("Earlier Answer: Yes; revised. Answer: No"),0)
++    self.assertEqual(final_answer("reason. aNsWeR: yEs"),1)
++    self.assertEqual(final_answer("Reasoning\n\n**Answer: Yes**"),1)
++    self.assertEqual(final_answer("reasoning\n\n**aNsWeR: nO**"),0)
++    for text,expected in (("Yes",1),("No",0),("Yes!",1),("No.",0),("Reason\nYes",1),("Reason\nNo.",0)):
++        self.assertEqual(final_answer(text),expected)
++    for text in ("Answer: No.","Answer: Yes!","Reason. No","Answer: Yes then","NotAnswer: Yes","**Answer: Yes","Answer: Yes**","**Answer: Yes**.","**Answer: Yes** then","Not**Answer: Yes**"):
++        with self.assertRaises(ValueError,msg=text): final_answer(text)
+  def test_crash_resume_reuses_saved_turn_one(self):
+     ex=rows(DATASET,"smoke")[0]; saved={"id":"r1","model":"snapshot","output_text":"prior reasoning","output":[]}
+     state={"example":ex,"arms":{"baseline":{"status":"running","turns":{"1":{"response":saved,"request":{} }},"events":[]}}}; saves=[]
+@@ -48,6 +82,13 @@ class Tests(unittest.TestCase):
+     self.assertEqual(events[1]["attempt"],2)
+     self.assertEqual(events[1]["event"],"response")
+     self.assertTrue(saves)
++ def test_caller_materializes_sdk_output_text_property(self):
++    state={"arms":{}}; saves=[]
++    c=Caller("https://x","secret","gpt-5.6-terra","snap",state,"baseline",lambda:saves.append(1),client=Fake([PropertyTextR("final\nAnswer: Yes")]))
++    raw=c.call(2,[{"role":"user","content":"x"}])
++    self.assertEqual(raw["output_text"],"final\nAnswer: Yes")
++    self.assertEqual(state["arms"]["baseline"]["turns"]["2"]["response"]["output_text"],"final\nAnswer: Yes")
++    self.assertTrue(saves)
+  def test_forced_tool_and_materialization(self):
+     ex=rows(DATASET,"smoke")[0]; args=json.dumps({"variables":["A"],"skeleton":[],"non_adjacent":[],"v_structures":[],"directed":[],"undirected":[]})
+     state={"example":ex,"arms":{}}; fake=Fake([R(calls=[Call(args)]),R("Answer: Yes")]); c=Caller("https://x","secret","gpt-5.6-terra","snap",state,"structured",lambda:None,client=fake)
+@@ -66,4 +107,38 @@ class Tests(unittest.TestCase):
+     orders=[probe_order(x) for x in smoke]
+     self.assertEqual(orders.count("auto_forced"),25)
+     self.assertEqual(orders.count("forced_auto"),25)
++ def test_max_pairs_in_flight_accepts_one_through_sixty_four(self):
++    for validate in (runner_max_pairs,probe_max_pairs):
++        self.assertEqual(validate(64),64)
++        self.assertEqual(validate("64"),64)
++        with self.assertRaises(ValueError): validate(0)
++        with self.assertRaises(ValueError): validate(65)
++        with self.assertRaises(ValueError): validate(True)
++        with self.assertRaises(ValueError): validate("sixteen")
++ def test_persisted_response_preserves_unserializable_or_non_text_output(self):
++    raw={"id":"no-text"}
++    self.assertIs(persisted_response(RawResponse(raw,None)),raw)
++    list_raw=["response"]
++    self.assertIs(persisted_response(RawResponse(list_raw,"Answer: Yes")),list_raw)
++ def test_probe_rejects_resume_provenance_drift_before_client_use(self):
++    example=registry_examples(ROOT/"manifests/corr2cause_smoke.jsonl")[0][0]
++    with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules,{"openai":SimpleNamespace(OpenAI=ProbeClient)}):
++        path=Path(directory)/(example["example_id"]+".json")
++        path.write_text(json.dumps({"example_id":example["example_id"],"order":probe_order(example),"model":"gpt-5.6-terra","endpoint":"https://x","endpoint_snapshot":"snap","max_pairs_in_flight":1,"arms":{}}))
++        with self.assertRaisesRegex(RuntimeError,"provenance drift"):
++            probe_run_example(example,Path(directory),"https://x","secret","snap","gpt-5.6-terra",2)
++ def test_probe_examples_use_independent_clients_and_preserve_pair_order(self):
++    smoke=registry_examples(ROOT/"manifests/corr2cause_smoke.jsonl")[0]; examples=[smoke[0],smoke[2]]
++    ProbeClient.instances=[]; ProbeClient.barrier=threading.Barrier(2); ProbeClient.thread_ids=set()
++    with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules,{"openai":SimpleNamespace(OpenAI=ProbeClient)}):
++        out=Path(directory)
++        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
++            list(pool.map(lambda example:probe_run_example(example,out,"https://x","secret","snap","gpt-5.6-terra",2),examples))
++        self.assertEqual(len(ProbeClient.instances),2)
++        self.assertEqual(len(ProbeClient.thread_ids),2)
++        orders={tuple("forced" if isinstance(call["tool_choice"],dict) else "auto" for call in client.responses.calls) for client in ProbeClient.instances}
++        self.assertEqual(orders,{("forced","auto"),("auto","forced")})
++        for example in examples:
++            state=json.loads((out/(example["example_id"]+".json")).read_text())
++            self.assertEqual(set(state["arms"]),set(probe_order(example).split("_")))
+ if __name__=="__main__": unittest.main()

@@ -40,15 +40,20 @@ def _run_vllm(args) -> str:
 
     model_cfg = ModelConfig(
         model_id=args.model,
+        model_revision=args.model_revision,
+        tokenizer_revision=args.tokenizer_revision or args.model_revision,
         tensor_parallel_size=args.tp,
         gpu_memory_utilization=args.gpu_util,
         max_model_len=args.max_model_len,
+        download_dir=args.download_dir,
         temperature=args.temperature,
         top_p=args.top_p,
         top_k=args.top_k,
         min_p=args.min_p,
         enable_thinking=not args.no_thinking,
         tokenizer_mode=args.tokenizer_mode,
+        trust_remote_code=args.trust_remote_code,
+        language_model_only=args.language_model_only,
     )
     config = ExperimentConfig(
         model=model_cfg,
@@ -65,6 +70,7 @@ def _run_vllm(args) -> str:
         max_tokens_answer=args.max_tokens_answer,
         probe_mode=args.probe_mode,
         drop_fields=args.drop_fields,
+        oracle_cpdag_path=args.oracle_cpdag_path,
         baseline_prompt_variant=args.baseline_prompt_variant,
         neutral_prompt=args.neutral_prompt,
         paraphrase_prompt=args.paraphrase_prompt,
@@ -128,6 +134,16 @@ def main():
     # ── Shared ──────────────────────────────────────────────
     parser.add_argument("--model", default="Qwen/Qwen3.5-27B",
                         help="vllm backend: HF model id. api backend: API model name (e.g. gpt-5.4-mini).")
+    parser.add_argument(
+        "--model-revision",
+        default="",
+        help="[vllm] Immutable Hugging Face model revision/commit.",
+    )
+    parser.add_argument(
+        "--tokenizer-revision",
+        default="",
+        help="[vllm] Immutable tokenizer revision; defaults to --model-revision.",
+    )
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--top-p", type=float, default=0.95,
                         help="vllm top_p (Qwen3 thinking-mode default 0.95)")
@@ -175,24 +191,40 @@ def main():
                         help="[vllm] Model context window")
     parser.add_argument("--gpu-util", type=float, default=0.88,
                         help="[vllm] GPU memory utilization")
+    parser.add_argument("--download-dir", default="./hf_models/",
+                        help="[vllm] Directory for model weight downloads")
     parser.add_argument("--no-thinking", action="store_true",
                         help="[vllm] Disable thinking mode (Qwen enable_thinking=False)")
     parser.add_argument("--tokenizer-mode", default="auto",
                         choices=["auto", "mistral"],
                         help="[vllm] Tokenizer backend")
+    parser.add_argument("--trust-remote-code", action="store_true",
+                        help="[vllm] Trust model code from the HF repository. "
+                             "Needed for model architectures not yet supported "
+                             "by the installed Transformers release.")
+    parser.add_argument("--language-model-only", action="store_true",
+                        help="[vllm] Load only the language-model component for "
+                             "multimodal checkpoints when supported by the "
+                             "installed vLLM version.")
     parser.add_argument("--no-constrained", action="store_true",
                         help="[vllm] Disable regex-constrained KG decoding")
     parser.add_argument("--probe-mode", default="none",
                         choices=["none", "no_premise", "scrambled_cpdag",
                                  "scrambled_skeleton_only",
                                  "scrambled_vstruct_only",
-                                 "scrambled_directed_only"],
+                                 "scrambled_directed_only",
+                                 "oracle_cpdag"],
                         help="[vllm] Turn-2 ablation: 'no_premise' drops premise "
                              "from turn-2 user msg; 'scrambled_cpdag' randomizes "
                              "the full CPDAG before turn-2 to test grounding; "
                              "'scrambled_{skeleton,vstruct,directed}_only' "
                              "randomises only that component (partial-scramble, "
-                             "REVIEWER_REPORT P1-10).")
+                             "REVIEWER_REPORT P1-10); 'oracle_cpdag' replaces the "
+                             "turn-1 graph with the reference CPDAG (E5 upper bound, "
+                             "needs --oracle-cpdag-path).")
+    parser.add_argument("--oracle-cpdag-path", default="",
+                        help="[vllm] Path to JSON list of oracle CausalAnalysis "
+                             "dicts (one per instance) for --probe-mode oracle_cpdag.")
     parser.add_argument("--drop-fields", default="",
                         help="[vllm] Comma-separated CPDAG fields to drop from "
                              "turn-2 tool result (e.g. 'non_adjacent,undirected'). "
