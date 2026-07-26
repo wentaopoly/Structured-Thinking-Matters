@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 14:43 Europe/Paris.
+Snapshot time: 2026-07-26 15:15 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -13,6 +13,9 @@ still pending.
 - validated gold-CPDAG, validity-preserving probe, CPDAG-validity, YES-class,
   seed-provenance, GPT-5.6 matched, and CLADDER legacy audit artifacts;
 - the exact full-seed and gold launch/migration manifests;
+- the audited Petko-to-UAT queue-continuity migration for the four
+  seed-52/62 shard-02 successors, including source stop receipts and the
+  updated 24-key authoritative watcher map;
 - the three currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
@@ -55,8 +58,8 @@ snapshot. Every citable artifact is listed in
   GitHub API: `PRIVATE`;
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
-- local snapshot commit:
-  `3a36285dc6996808e098d921d03369f90c4ed8de`;
+- latest immutable experiment-evidence payload commit:
+  `48ebe7f45d91d74cddf2e00078bd5e4207c9ef56`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
