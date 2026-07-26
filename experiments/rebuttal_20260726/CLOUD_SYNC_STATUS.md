@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 15:15 Europe/Paris.
+Snapshot time: 2026-07-26 15:45 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -16,6 +16,11 @@ still pending.
 - the audited Petko-to-UAT queue-continuity migration for the four
   seed-52/62 shard-02 successors, including source stop receipts and the
   updated 24-key authoritative watcher map;
+- the fourth validated full-seed shard, structured seed-42 shard-03,
+  including compact rowwise predictions, evaluation, attestation status and
+  its incremental validation manifest;
+- the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
+  validator output (`outcome_evidence=true`, zero validation errors);
 - the three currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
@@ -26,12 +31,12 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 3 validated
-shards, 4 running jobs, 17 pending jobs, 0 invalid jobs, and no complete
-method/seed arm. Therefore `outcome_evidence=false`. The two independent
-n=128 gold replications are also still running. Their final output
-directories will be added in later commits only after the declared
-validators pass.
+At snapshot time, the authoritative 24-job full-seed matrix has 4 validated
+shards, 4 running jobs, 16 pending jobs, 0 invalid jobs, and no complete
+method/seed arm. Therefore its aggregate `outcome_evidence=false`. The
+Nextron seed-42 n=128 gold replication is complete and validated; the
+independent UAT A100 seed-52 replication remains running and will be added
+only after the same declared validator passes.
 
 ## Deliberate exclusions
 
@@ -59,7 +64,7 @@ snapshot. Every citable artifact is listed in
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
 - latest immutable experiment-evidence payload commit:
-  `48ebe7f45d91d74cddf2e00078bd5e4207c9ef56`;
+  `6d3a2c57904863e26953877f0a53f4819c41e871`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
