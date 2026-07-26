@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 16:12 Europe/Paris.
+Snapshot time: 2026-07-26 17:00 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -24,9 +24,16 @@ still pending.
 - the sixth validated full-seed shard, baseline seed-42 shard-02, with
   291 rowwise predictions, strict final-S3 validation, and its incremental
   manifest;
+- the seventh validated full-seed shard, structured seed-42 shard-02, with
+  291 rowwise predictions, strict final-S3 validation, and a hash-linked
+  incremental manifest;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
-- all six currently validated full-seed shard payloads;
+- the running Nextron seed-62 n=128 launch contract and fail-closed terminal
+  archive collector;
+- the complete full-1,162 symbolic query-level generated-graph/Turn-2
+  decomposition, provenance audit, row-level output, script, and tests;
+- all seven currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
@@ -36,12 +43,13 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 6 validated
-shards, 4 running jobs, 14 pending jobs, 0 invalid jobs, and no complete
+At snapshot time, the authoritative 24-job full-seed matrix has 7 validated
+shards, 4 running jobs, 13 pending jobs, 0 invalid jobs, and no complete
 method/seed arm. Therefore its aggregate `outcome_evidence=false`. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
-independent UAT A100 seed-52 replication remains running and will be added
-only after the same declared validator passes.
+independent UAT A100 seed-52 and Nextron seed-62 replications remain running
+and will be added only after the same declared validator passes. Current
+project allocation is 4 H100 + 1 A100 + 2 RTX 6000 Ada = 7 GPUs.
 
 ## Deliberate exclusions
 
@@ -69,7 +77,7 @@ snapshot. Every citable artifact is listed in
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
 - latest immutable experiment-evidence payload commit:
-  `cca419107216d49b03dc228d0d1c7dbd87ef1f95`;
+  `d6b500cf42024d1de73c73e1e6c9c38b921daee2`;
 - remote branch at this checkpoint: absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
