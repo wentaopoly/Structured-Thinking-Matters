@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-27 00:15 Europe/Paris.
+Snapshot time: 2026-07-27 00:38 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -73,6 +73,14 @@ still pending.
 - the complete full-1,162 symbolic query-level generated-graph/Turn-2
   decomposition, provenance audit, row-level output, script, and tests;
 - all seventeen currently validated full-seed shard payloads;
+- the two subsequently validated full-seed payloads—structured seed-42
+  shard-00 and baseline seed-52 shard-03—and their hash-linked
+  `validation_manifest_20260726T2233Z.json`, bringing the strict matrix to
+  19/24;
+- the UAT v16 recovery manifest and audit for the formerly failed structured
+  seed-62 shard-03 key. Its fresh ID, empty S3 prefix, exact package, compiler,
+  frozen data/model and physical-plus-logical H100 gates passed; the running
+  job is execution evidence only;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
@@ -97,20 +105,22 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 17 validated
-shards, zero invalid or unreachable jobs, and seven keys not yet validated.
-Six keys are executing on H100s, including the Petko structured seed-62
-shard-01 successor and the BLCR baseline seed-62 shard-00 v15 recovery;
-one pre-inference failed key awaits the next freed H100. Baseline seed 42 is
-the first complete arm, with full-dataset
-accuracy 0.925990 and YES F1 0.745562. The multi-arm aggregate remains
+At snapshot time, the authoritative 24-job full-seed matrix has 19 validated
+shards, zero invalid or unreachable jobs, and five keys running on H100s.
+Every frozen key is now validated or owned by exactly one authoritative job;
+there is no unassigned full-seed gap. Baseline and structured seed 42 form
+the first complete matched pair: accuracy 0.925990 versus 0.961274, a
++3.52840-point structured delta with exact McNemar p=0.000004194. This
+single-seed pair is intermediate evidence; the multi-seed aggregate remains
 `outcome_evidence=false` until all 24 shards pass. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 and Nextron seed-62 replications remain running
 and will be added only after the same declared validator passes. Current
-rebuttal allocation is 6 H100 + 3 A100 + 2 RTX 6000 Ada = 11 reserved or
-executing GPUs. One UAT A100 and one BLCR A100 run complementary no-premise
-shards; neither is mixed into the frozen all-H100 full-seed matrix.
+active compute is 5 H100 + 3 A100 + 2 RTX 6000 Ada = 10 GPUs. A sixth BLCR
+H100 is physically idle but Ray-logically occupied with pending placement
+group demand, so it is not counted as schedulable. One UAT A100 and one BLCR
+A100 run complementary no-premise shards; neither is mixed into the frozen
+all-H100 full-seed matrix.
 
 ## Deliberate exclusions
 

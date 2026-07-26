@@ -146,12 +146,23 @@ JOBS = (
         52,
         "raysubmit_Q35H100REC52S03V11",
     ),
-    *_jobs_for(
+    JobSpec(
         "blcr",
         "http://127.0.0.1:18268",
         "qwen35-attested-fullid-fc05daec-20260726-v5c-blcr-h100-shard03",
         3,
-        ((62, "raysubmit_Q35H100S03V5CB62", "raysubmit_Q35H100S03V5CS62"),),
+        "baseline_enhanced",
+        62,
+        "raysubmit_Q35H100S03V5CB62",
+    ),
+    JobSpec(
+        "uat",
+        "http://127.0.0.1:18265",
+        "qwen35-attested-fullid-fc05daec-20260727-v16-uat-h100-recovery-s62s03",
+        3,
+        "structured_enhanced",
+        62,
+        "raysubmit_Q35H100REC62S03V16",
     ),
     *_jobs_for(
         "petko",

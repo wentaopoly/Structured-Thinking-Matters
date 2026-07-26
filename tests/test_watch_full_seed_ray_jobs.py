@@ -36,10 +36,12 @@ class WatchFullSeedRayJobsTests(unittest.TestCase):
             } - {
                 "raysubmit_Q35H100S03V5CB52",
                 "raysubmit_Q35H100S03V5CS52",
+                "raysubmit_Q35H100S03V5CS62",
             })
             | {
                 "raysubmit_Q35H100RECB52S03V12",
                 "raysubmit_Q35H100REC52S03V11",
+                "raysubmit_Q35H100REC62S03V16",
             },
         )
         self.assertEqual(
@@ -141,6 +143,26 @@ class WatchFullSeedRayJobsTests(unittest.TestCase):
         )
         self.assertNotIn(
             "raysubmit_hcJAtyDfBtSUj7ap",
+            {job.submission_id for job in watcher.JOBS},
+        )
+        structured62_shard3 = next(
+            job
+            for job in watcher.JOBS
+            if (job.method, job.seed, job.shard)
+            == ("structured_enhanced", 62, 3)
+        )
+        self.assertEqual(structured62_shard3.cluster, "uat")
+        self.assertEqual(
+            structured62_shard3.submission_id,
+            "raysubmit_Q35H100REC62S03V16",
+        )
+        self.assertEqual(
+            structured62_shard3.campaign,
+            "qwen35-attested-fullid-fc05daec-20260727-v16-"
+            "uat-h100-recovery-s62s03",
+        )
+        self.assertNotIn(
+            "raysubmit_Q35H100S03V5CS62",
             {job.submission_id for job in watcher.JOBS},
         )
 
