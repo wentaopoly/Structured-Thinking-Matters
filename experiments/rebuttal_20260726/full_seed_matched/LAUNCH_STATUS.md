@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 15:52 Europe/Paris.
+Last updated: 2026-07-26 16:10 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -41,7 +41,7 @@ Last updated: 2026-07-26 15:52 Europe/Paris.
   are `raysubmit_syp6HBdE9n6Jz3LG` (baseline) and
   `raysubmit_qmijcw6vv3A6X6XK` (structured); both are running and the
   superseded Petko IDs are excluded from the authoritative 24-key map.
-- Composite logical state: 24 unique shard jobs; 5 succeeded, 4 running, 15
+- Composite logical state: 24 unique shard jobs; 6 succeeded, 4 running, 14
   waiting or pending, 0 inference failures in the authoritative attempts.
 - At the 15:00 progress check, the latest visible logs place the BLCR
   shard-03 seed-42 structured job in Turn 2 batch 161–176/291 and the Petko
@@ -70,6 +70,11 @@ Last updated: 2026-07-26 15:52 Europe/Paris.
   passed the same exit, final-S3, rowwise and attestation checks. The Petko
   H100 immediately admitted baseline seed-52 shard-01; its locked runtime
   and empty distinct S3 restore gate passed before inference.
+- At 16:06, UAT baseline seed-42 shard-02 completed all 291 records and
+  passed the same strict checks, including the final `success_final` S3
+  receipt with zero errors. The released UAT H100 immediately admitted
+  baseline seed-52 shard-02. Its locked runtime gate passed and its distinct
+  S3 prefix restored zero files, so it is fresh, non-duplicated work.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.
@@ -265,7 +270,7 @@ compared with the paper's full-dataset headline number until the other three
 shards for the same method and seed have completed and been deterministically
 aggregated.
 
-Four additional completed shards passed the same checks:
+Five additional completed shards passed the same checks:
 
 - structured, seed 62, shard 00 (290 records): accuracy 0.972414,
   macro F1 0.950885, YES precision 0.900000, YES recall 0.937500,
@@ -279,14 +284,18 @@ Four additional completed shards passed the same checks:
 - structured, seed 42, shard 01 (290 records): accuracy 0.962069,
   macro F1 0.931912, YES precision 0.895833, YES recall 0.877551,
   YES F1 0.886598, confusion matrix `[[236, 5], [6, 43]]`.
+- baseline, seed 42, shard 02 (291 records): accuracy 0.920962,
+  macro F1 0.847460, YES precision 0.825000, YES recall 0.673469,
+  YES F1 0.741573, confusion matrix `[[235, 7], [16, 33]]`.
 
-For both new shards, the compact payload contains exactly 290 binary
-predictions, its labels and `num_variables` vectors match the frozen shard
-CSV row for row, recomputed accuracy matches the reported evaluation, and
-the final S3 receipt records `reason="success_final"` with zero errors.
-Collected evidence is under `collected/blcr/` and `collected/petko/`.
-These remain shard-level diagnostics; the structured seed-62 shard must not
-be contrasted as a paired method gain against a seed-42 baseline.
+For every completed shard, the compact payload contains the exact expected
+number of binary predictions, its labels and `num_variables` vectors match
+the frozen shard CSV row for row, recomputed accuracy matches the reported
+evaluation, and the final S3 receipt records `reason="success_final"` with
+zero errors. Collected evidence is under `collected/blcr/`,
+`collected/petko/`, and `collected/uat/`. These remain shard-level
+diagnostics; the structured seed-62 shard must not be contrasted as a paired
+method gain against a seed-42 baseline.
 
 ## Automatic read-only collection
 
@@ -306,14 +315,14 @@ evidence.
 
 The live machine-readable status is
 `collected/live_collection_status.json`. Independent live passes report
-5 valid, 0 invalid, 0 unreachable, and 19 pending/running jobs. Valid
+6 valid, 0 invalid, 0 unreachable, and 18 pending/running jobs. Valid
 canonical logs are locally revalidated on later passes, so the dashboard
 receives only lightweight status GETs unless a cache is absent or invalid.
 The collector and independent offline aggregator have 13 focused passing
 tests, including invalid-fetch non-overwrite, valid-cache no-redownload,
 duplicate-key rejection, exact 1,162-row reconstruction, and a hard gate that
 keeps `outcome_evidence=false` until all six four-shard arms are complete.
-The current aggregate status has zero validation errors, 19 missing shard
+The current aggregate status has zero validation errors, 18 missing shard
 keys, and no complete arm:
 `collected/full_seed_aggregate_status.json`.
 
@@ -324,7 +333,7 @@ full-seed shard now has an H100 lane, and the A100 performs a distinct
 reviewer-requested decomposition. Completed shard wall times range from
 roughly 2.0 to 3.2 hours, with structured decoding typically slower. With
 the current four H100 lanes retained, the conservative remaining full-seed
-bound at 14:20 is approximately 14–20 hours. This remains capacity-bound:
+bound at 16:10 is approximately 12–18 hours. This remains capacity-bound:
 additional admitted Petko workers or released BLCR logical GPUs shorten the
 makespan because all remaining work is already queued and non-duplicated.
 
