@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 20:12 Europe/Paris.
+Snapshot time: 2026-07-26 23:24 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -50,6 +50,18 @@ still pending.
   291 rowwise predictions, 271 correct predictions, strict final-S3
   validation, and the hash-linked
   `validation_manifest_20260726T1812Z.json`;
+- five further strictly validated shards: baseline seed-42 shard-03,
+  structured seed-52 shards 00 and 01, and baseline/structured seed-62
+  shard-02. Their compact rowwise predictions, recomputed evaluations,
+  source/runtime attestations and hash-linked validation manifests bring the
+  current authoritative matrix to 16/24 valid with zero invalid shards;
+- the frozen 192-triplet graph-only no-premise follow-up, including
+  deterministic complementary A100 shards, exact 576-task merge/validation
+  gates, UAT shard-0 and BLCR shard-1 launch manifests, and the BLCR
+  terminal-failed resource-leak cleanup receipt;
+- the fail-closed gold seed-52 H100 speculative race implementation and
+  tests. Its source archive is prepositioned, but submission remains gated
+  on 24/24 full-seed validation and a genuinely idle H100;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
 - the running UAT A100 seed-52 fixed-tier n=128 launch contract, completed
@@ -75,18 +87,19 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 11 validated
-shards, 4 running jobs, 9 pending jobs, 0 invalid jobs, 13 missing shard
-keys, and no complete method/seed arm. Therefore its aggregate
-`outcome_evidence=false`. The
+At snapshot time, the authoritative 24-job full-seed matrix has 16 validated
+shards, zero invalid or unreachable jobs, and eight keys not yet validated.
+Five keys are executing on H100s, one Petko successor is queued behind its
+same-GPU predecessor, and two pre-inference failed keys await the next freed
+H100s. Baseline seed 42 is the first complete arm, with full-dataset
+accuracy 0.925990 and YES F1 0.745562. The multi-arm aggregate remains
+`outcome_evidence=false` until all 24 shards pass. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 and Nextron seed-62 replications remain running
 and will be added only after the same declared validator passes. Current
-project allocation is 4 H100 + 1 A100 + 2 RTX 6000 Ada = 7 active GPUs.
-The three Ray clusters expose six physical H100s in total: four run this
-campaign and two are reserved by external placement-group work; none is
-currently free. A second UAT A100 is physically idle but is not mixed into
-the frozen all-H100 full-seed matrix.
+rebuttal allocation is 5 H100 + 3 A100 + 2 RTX 6000 Ada = 10 reserved or
+executing GPUs. One UAT A100 and one BLCR A100 run complementary no-premise
+shards; neither is mixed into the frozen all-H100 full-seed matrix.
 
 ## Deliberate exclusions
 
@@ -113,20 +126,20 @@ snapshot. Every citable artifact is listed in
   GitHub API: `PRIVATE`;
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
-- imported CLUTRR cloud-result commit on the local evidence branch:
-  `6fd4a65fd2b76fa401000b608b723f0eebb27f03`;
+- current local evidence commit:
+  `716bba6aa555719be2b3b8e93e430e7ac88c1d00`;
 - remote `rebuttal/gpt56-matched-v1` is present at source commit
   `c868f8ff6b80fc632ff6832140fd8cd0c9fb081c`;
-- remote `rebuttal/evidence-20260726` remains absent.
+- the current session's push was not executed because the approval gate
+  requires an explicit user confirmation of the exact GitHub repository and
+  branch before unpublished rebuttal artifacts may leave the machine.
 
-The authenticated receive-pack advertisement succeeds, but the enterprise
-network's `Zscaler/6.2` gateway rejects the first four-byte
-`git-receive-pack` POST with HTTP 403 under both HTTP/2 and HTTP/1.1. No pack
-body or experiment content reaches GitHub before the rejection. This is a
-network egress constraint, not a repository permission, branch-protection,
-secret-scan, or payload-size result.
+No workaround or alternate egress path is used. An external push may be
+retried only after the user explicitly approves
+`https://github.com/wentaopoly/Structured-Thinking-Matters`, branch
+`rebuttal/evidence-20260726`, with the unpublished evidence payload.
 
-A verified portable Git bundle is created for transfer through an approved
+A verified portable Git bundle v22 is created for transfer through an approved
 channel. Its exact commit, size, and SHA-256 are recorded in the external
 `.bundle.sha256` and `-UPLOAD.md` sidecars distributed with the bundle,
 rather than embedded here; this avoids a circular hash dependency whenever
