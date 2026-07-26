@@ -23,10 +23,17 @@ from stepgame_campaign import (
     CampaignTransientError,
     ResponsesTransport,
     _MeasuredTransport,
+    _as_item,
+    _gate_item,
+    _query,
+    _read_json,
     _response_text,
     _run_campaign_unchecked as run_campaign,
+    _story_text,
     _tool_calls,
+    _validate_envelope,
     _validate_records,
+    load_and_gate_manifest,
     main,
     run_campaign as public_run_campaign,
 )
@@ -74,27 +81,30 @@ def campaign_inputs(root: Path, count: int = 1) -> tuple[Path, Path]:
     return manifest, source
 
 
-def qualification_artifact(root: Path, snapshot: str, candidate: int = 256) -> Path:
-    frozen = freeze(root, snapshot)
-    artifact = root / "qualification" / "qualification.json"
-    audit_dir = artifact.parent / "qualification_requests" / f"c{candidate}"
+def _qualification_round(candidate: int) -> dict[str, object]:
     coverage = {
         f"{model}:{stage}": 1
         for model in ("gpt-5.6-terra", "gpt-5.6-luna")
         for stage in ("Direct", "ProseT1", "ProseT2", "StructuredT1", "StructuredT2", "Gold")
     }
-    round_value = {
+    return {
         "candidate": candidate,
         "logical_requests": candidate,
         "attempts": candidate,
         "transient_attempts": 0,
         "transient_rate": 0.0,
+        "task_protocol_failures": 0,
+        "task_protocol_failure_rate": 0.0,
         "p99_ms": 1.0,
         "highwater": candidate,
         "stage_model_coverage": coverage,
         "final_failures": [],
         "ok": True,
     }
+
+
+def _write_fake_qualification_audits(artifact: Path, snapshot: str, candidate: int) -> None:
+    audit_dir = artifact.parent / "qualification_requests" / f"c{candidate}"
     for index in range(candidate):
         model = ("gpt-5.6-terra", "gpt-5.6-luna")[(index // 6) % 2]
         audit = {
@@ -111,18 +121,27 @@ def qualification_artifact(root: Path, snapshot: str, candidate: int = 256) -> P
                 "status": "complete",
                 "error": None,
                 "idempotency_key": f"qualification-{candidate}-{index}",
+                "task_protocol_valid": True,
+                "task_protocol_error": None,
                 "raw_response": {"object": "response", "status": "completed", "model": model},
             }],
         }
         path = audit_dir / f"{index:04d}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def qualification_artifact(root: Path, snapshot: str, candidate: int = 256) -> Path:
+    frozen = freeze(root, snapshot)
+    artifact = root / "qualification" / "qualification.json"
+    round_value = _qualification_round(candidate)
+    _write_fake_qualification_audits(artifact, snapshot, candidate)
     artifact.parent.mkdir(parents=True, exist_ok=True)
     artifact.write_text(json.dumps({
         **round_value,
         "rounds": [round_value],
         "models": ["gpt-5.6-terra", "gpt-5.6-luna"],
-        "protocol": "stepgame-v1",
+        "protocol": "stepgame-v2",
         "code": "stepgame_qualification",
         "endpoint_snapshot": snapshot,
         "manifest_sha256": hashlib.sha256((PACKAGE / "data" / "manifests" / "stepgame_test.json").read_bytes()).hexdigest(),
@@ -145,13 +164,67 @@ class FakeTransport:
         tools = request.get("tools")
         if tools:
             graph = {"nodes": ["Ada", "Bea"], "edges": [{"source": "Ada", "target": "Bea", "direction": "left", "evidence_sentence_id": 1}]}
-            return {"type": "response", "model": request["model"], "output": [{"type": "function_call", "name": "SpatialConstraintGraph", "arguments": json.dumps(graph)}]}
+            return {"type": "response", "status": "completed", "model": request["model"], "output": [{"type": "function_call", "name": "SpatialConstraintGraph", "arguments": json.dumps(graph)}]}
         if "Record every explicitly stated" in str(request["input"]):
-            return {"type": "response", "model": request["model"], "output_text": "1: Ada is to the left of Bea."}
-        return {"type": "response", "model": request["model"], "output_text": '{"answer":"left"}'}
+            return {"type": "response", "status": "completed", "model": request["model"], "output_text": "1: Ada is to the left of Bea."}
+        return {"type": "response", "status": "completed", "model": request["model"], "output_text": '{"answer":"left"}'}
 
 
 class CampaignTests(unittest.TestCase):
+    def test_manifest_prompt_helper_error_branches_are_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            invalid_json = root / "invalid.json"
+            invalid_json.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(CampaignError, "invalid JSON"):
+                _read_json(invalid_json, [])
+            empty_manifest = root / "empty.json"
+            empty_manifest.write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(CampaignError, "nonempty list"):
+                load_and_gate_manifest(empty_manifest)
+            duplicate_manifest = root / "duplicate.json"
+            duplicate_manifest.write_text(json.dumps([item(), item()]), encoding="utf-8")
+            with self.assertRaisesRegex(CampaignError, "duplicate item id"):
+                load_and_gate_manifest(duplicate_manifest)
+            valid_manifest = root / "valid.json"
+            valid_manifest.write_text(json.dumps([item()]), encoding="utf-8")
+            self.assertEqual(len(load_and_gate_manifest(valid_manifest)), 1)
+            with self.assertRaisesRegex(CampaignError, "raw example hash"):
+                _gate_item({**item(), "raw_example": "bad"}, None)
+            with self.assertRaisesRegex(CampaignError, "unsafe source file"):
+                _gate_item({**item(), "source_file": "../bad"}, root)
+            with self.assertRaisesRegex(CampaignError, "source hash mismatch"):
+                _gate_item({**item(), "source_file": "missing.txt"}, root)
+            with self.assertRaisesRegex(CampaignError, "invalid graph"):
+                _gate_item({**item(), "story": [{"bad": 1}]}, None)
+            with self.assertRaisesRegex(CampaignError, "expected=right"):
+                _gate_item({**item(), "answer": "right"}, None)
+        with self.assertRaisesRegex(CampaignError, "item must be object"):
+            _as_item([], 0)
+        with self.assertRaisesRegex(CampaignError, "expected fields"):
+            _as_item({}, 0)
+        with self.assertRaisesRegex(CampaignError, "id invalid"):
+            _as_item({**item(), "id": ""}, 0)
+        with self.assertRaisesRegex(CampaignError, "story/question invalid"):
+            _as_item({**item(), "story": "bad"}, 0)
+
+    def test_prompt_helper_error_branches_are_fail_closed(self) -> None:
+        with self.assertRaisesRegex(CampaignError, "story_text unavailable"):
+            _story_text({**item(), "story_text": []})
+        with self.assertRaisesRegex(CampaignError, "story_text schema"):
+            _story_text({**item(), "story_text": [{"sentence_id": 1}]})
+        with self.assertRaisesRegex(CampaignError, "story_text fact"):
+            _story_text({**item(), "story_text": [{"sentence_id": True, "text": "fact"}]})
+        duplicate = {"sentence_id": 1, "text": "same"}
+        with self.assertRaisesRegex(CampaignError, "duplicate story_text"):
+            _story_text({**item(), "story_text": [duplicate, duplicate]})
+        with self.assertRaisesRegex(CampaignError, "question schema"):
+            _query({**item(), "question": []})
+        with self.assertRaisesRegex(CampaignError, "question field"):
+            _query({**item(), "question": {"source": "", "target": "Bea", "text": "bad"}})
+        with self.assertRaisesRegex(CampaignError, "question.text mismatch"):
+            _query({**item(), "question": {"source": "Ada", "target": "Bea", "text": "bad"}})
+
     def test_response_output_grammar_rejects_mixed_or_hidden_content(self) -> None:
         graph_call = {
             "type": "function_call", "name": "SpatialConstraintGraph",
@@ -180,6 +253,8 @@ class CampaignTests(unittest.TestCase):
             _response_text({"output": [answer_message], "output_text": '{"answer":"right"}'}, "item", "Direct")
         with self.assertRaisesRegex(CampaignError, "unexpected output item"):
             _response_text({"output": [graph_call], "output_text": '{"answer":"left"}'}, "item", "Direct")
+
+    def test_response_output_low_level_error_branches_are_fail_closed(self) -> None:
         mixed_content = {
             "output": [{"type": "message", "content": [
                 {"type": "output_text", "text": '{"answer":"left"}'},
@@ -188,6 +263,23 @@ class CampaignTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(CampaignError, "message content"):
             _response_text(mixed_content, "item", "Direct")
+        with self.assertRaisesRegex(CampaignError, "raw output must"):
+            _response_text({"output": "bad"}, "item", "Direct")
+        with self.assertRaisesRegex(CampaignError, "top-level output_text must"):
+            _response_text({"output_text": 1}, "item", "Direct")
+        with self.assertRaisesRegex(CampaignError, "no text output"):
+            _response_text({}, "item", "Direct")
+        with self.assertRaisesRegex(CampaignError, "exactly one message"):
+            _response_text({"output": [{"type": "reasoning"}]}, "item", "Direct")
+        with self.assertRaisesRegex(CampaignError, "message content"):
+            _response_text({"output": [{"type": "message", "content": ["bad"]}]}, "item", "Direct")
+        with self.assertRaisesRegex(CampaignError, "no output list"):
+            _tool_calls({}, "item")
+        with self.assertRaisesRegex(CampaignError, "status=None"):
+            _validate_envelope(
+                {"object": "response", "model": "gpt-5.6-terra"},
+                "gpt-5.6-terra", "Direct", "item",
+            )
 
     def test_breaker_stops_before_256th_request_when_prior_transient_rate_is_high(self) -> None:
         class FrontLoadedTransientTransport:
@@ -198,7 +290,7 @@ class CampaignTests(unittest.TestCase):
                 self.calls += 1
                 if self.calls <= 100:
                     raise CampaignTransientError("http=429")
-                return {"type": "response", "model": "gpt-5.6-terra", "output_text": '{"answer":"left"}'}
+                return {"type": "response", "status": "completed", "model": "gpt-5.6-terra", "output_text": '{"answer":"left"}'}
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -386,8 +478,8 @@ class CampaignTests(unittest.TestCase):
             def request(self, request: dict[str, object], key: str) -> dict[str, object]:
                 self.calls.append((request, key))
                 if request.get("tools"):
-                    return {"type": "response", "model": request["model"], "output": []}
-                return {"type": "response", "model": request["model"], "output_text": "not a protocol answer"}
+                    return {"type": "response", "status": "completed", "model": request["model"], "output": []}
+                return {"type": "response", "status": "completed", "model": request["model"], "output_text": "not a protocol answer"}
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -404,7 +496,7 @@ class CampaignTests(unittest.TestCase):
             def request(self, request: dict[str, object], key: str) -> dict[str, object]:
                 response = super().request(request, key)
                 if not request.get("tools") and "Materialized state:" in str(request["input"]):
-                    return {"type": "response", "model": request["model"], "output_text": "invalid answer"}
+                    return {"type": "response", "status": "completed", "model": request["model"], "output_text": "invalid answer"}
                 return response
 
         with tempfile.TemporaryDirectory() as directory:

@@ -1,6 +1,8 @@
 # StepGame prospective follow-up plan
 
-Status: frozen before the first StepGame model API request on 2026-07-26.
+Status: v2 amended and frozen before the first full StepGame campaign request.
+The failed v1 capacity qualification and its rationale are retained; see
+`PRELIVE_AMENDMENT.md`.
 
 This experiment was selected after observing the negative CLUTRR result. It is
 a prospectively frozen confirmatory follow-up, not an independent preregistered
@@ -57,10 +59,12 @@ reported regardless of direction.
 - Gold-Solver must be 100% on all 36 development and 360 test examples before
   any model request.
 - A representative qualification uses the actual `256 -> 128 -> 64` ladder.
-  A candidate passes only when all logical requests return the expected model
-  and parser-valid response type, observed in-flight high-water equals the
-  candidate, final transport/HTTP/protocol/schema/unknown counts are zero, and
-  transient retries are at most 15% of attempts. p99 latency is descriptive.
+  A candidate passes only when all logical requests return a completed response
+  from the expected model, observed in-flight high-water equals the candidate,
+  terminal transport/HTTP/model/completion/unknown counts are zero, and
+  transient retries are at most 15% of attempts. Task-content parser validity
+  is audited and aggregated but does not gate platform capacity; those failures
+  remain incorrect outcomes in the full campaign. p99 latency is descriptive.
 - During full execution, after at least 256 attempts, a transient retry rate
   above 15% causes an atomic checkpoint and partial archive before resuming at
   the next ladder value. Authentication/model/global errors hard-stop.

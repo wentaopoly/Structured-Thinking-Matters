@@ -63,12 +63,18 @@ def _stage_request(item: Mapping[str, object], model: str, stage: str) -> dict[s
 
 
 def _validate_response(response: object, item: Mapping[str, object], model: str, stage: str) -> None:
-    response_kind = response.get("object") if isinstance(response, dict) else None
-    compatible_kind = response.get("type") if isinstance(response, dict) else None
-    if not isinstance(response, dict) or (response_kind != "response" and compatible_kind != "response") or response.get("model") != model:
-        raise CampaignError(f"stage=qualification item={item['id']} type/model mismatch")
-    if response.get("status") is not None and response.get("status") != "completed":
+    """Validate only the transport response envelope needed for capacity evidence."""
+    if not isinstance(response, dict):
+        raise CampaignError(f"stage=qualification item={item['id']} response object required")
+    response_kind, compatible_kind = response.get("object"), response.get("type")
+    if (response_kind != "response" and compatible_kind != "response") or response.get("model") != model:
+        raise CampaignError(f"stage=qualification item={item['id']} response type/model mismatch")
+    if response.get("status") != "completed":
         raise CampaignError(f"stage=qualification item={item['id']} response not completed")
+
+
+def _validate_task_protocol(response: Mapping[str, object], item: Mapping[str, object], stage: str) -> None:
+    """Validate task content separately from qualification transport capacity."""
     if stage == "ProseT1":
         validate_prose_turn1(_response_text(response, str(item["id"]), stage), _edge_dicts(item))
     elif stage == "StructuredT1":
@@ -77,13 +83,23 @@ def _validate_response(response: object, item: Mapping[str, object], model: str,
         parse_spatial_answer(_response_text(response, str(item["id"]), stage))
 
 
+def _task_protocol_outcome(response: Mapping[str, object], item: Mapping[str, object], stage: str) -> tuple[bool, str | None]:
+    try:
+        _validate_task_protocol(response, item, stage)
+    except (CampaignError, ProtocolFormatError, ValueError, TypeError, KeyError) as error:
+        return False, f"stage=qualification_task_protocol item={item['id']}: {type(error).__name__}: {error}"
+    return True, None
+
+
 def _attempt_record(
     latency_ms: float, status: str, error: str | None, key: str,
-    raw_response: object | None = None,
+    raw_response: object | None = None, task_protocol_valid: bool | None = None,
+    task_protocol_error: str | None = None,
 ) -> dict[str, object]:
     record: dict[str, object] = {
         "latency_ms": latency_ms, "status": status, "error": error,
-        "idempotency_key": key,
+        "idempotency_key": key, "task_protocol_valid": task_protocol_valid,
+        "task_protocol_error": task_protocol_error,
     }
     return record if raw_response is None else {**record, "raw_response": raw_response}
 
@@ -118,8 +134,12 @@ def _attempt(
     try:
         response = transport.request(request, key)
         _validate_response(response, item, model, stage)
+        task_protocol_valid, task_protocol_error = _task_protocol_outcome(response, item, stage)
         latency = (time.monotonic() - started) * 1000
-        record = _attempt_record(latency, "complete", None, key, response)
+        record = _attempt_record(
+            latency, "complete", None, key, response, task_protocol_valid,
+            task_protocol_error,
+        )
         _write_attempt_audit(audit_dir, candidate, logical_index, str(item["id"]), model, stage, endpoint_snapshot, request, key, (*prior_attempts, record))
         return True, latency, None, record
     except CampaignHardStop as error:
@@ -161,11 +181,11 @@ def _run_candidate(items: Sequence[dict[str, object]], count: int, transport: Ca
             finally:
                 with self.lock: self.active -= 1
     meter = Meter()
-    def one(index_item: tuple[int, dict[str, object]]) -> tuple[int, int, list[float], str | None]:
+    def one(index_item: tuple[int, dict[str, object]]) -> tuple[int, int, list[float], int, str | None]:
         index, item = index_item
         model = LIVE_MODELS[(index // len(STAGES)) % len(LIVE_MODELS)]
         stage = STAGES[index % len(STAGES)]
-        attempts = transient = 0; latencies: list[float] = []
+        attempts = transient = task_protocol_failures = 0; latencies: list[float] = []
         audit_attempts: tuple[dict[str, object], ...] = ()
         for retry in range(3):
             attempts += 1
@@ -175,18 +195,20 @@ def _run_candidate(items: Sequence[dict[str, object]], count: int, transport: Ca
             )
             audit_attempts = (*audit_attempts, record)
             latencies.append(latency)
-            if ok: return attempts, transient, latencies, None
+            task_protocol_failures += int(record["task_protocol_valid"] is False)
+            if ok: return attempts, transient, latencies, task_protocol_failures, None
             if error is not None and error.startswith("transient:"):
                 transient += 1
                 if retry < 2:
                     continue
-            return attempts, transient, latencies, f"item={item['id']} model={model} stage={stage} error={error}"
-        return attempts, transient, latencies, f"item={item['id']} model={model} stage={stage} error=retry_exhausted"
+            return attempts, transient, latencies, task_protocol_failures, f"item={item['id']} model={model} stage={stage} error={error}"
+        return attempts, transient, latencies, task_protocol_failures, f"item={item['id']} model={model} stage={stage} error=retry_exhausted"
     with ThreadPoolExecutor(max_workers=count) as executor:
         outcomes = tuple(executor.map(one, enumerate(_selected(items, count))))
     attempts = sum(value[0] for value in outcomes); transient = sum(value[1] for value in outcomes)
     latencies = [latency for value in outcomes for latency in value[2]]
-    failures = [value[3] for value in outcomes if value[3] is not None]
+    task_protocol_failures = sum(value[3] for value in outcomes)
+    failures = [value[4] for value in outcomes if value[4] is not None]
     coverage = {
         f"{model}:{stage}": sum(
             1 for index in range(count)
@@ -195,7 +217,7 @@ def _run_candidate(items: Sequence[dict[str, object]], count: int, transport: Ca
         )
         for model in LIVE_MODELS for stage in STAGES
     }
-    return {"candidate": count, "logical_requests": count, "attempts": attempts, "transient_attempts": transient, "transient_rate": transient / attempts if attempts else 0.0, "p99_ms": _p99(latencies), "highwater": meter.highwater, "stage_model_coverage": coverage, "final_failures": failures, "ok": not failures and transient / attempts <= 0.15 and meter.highwater == count}
+    return {"candidate": count, "logical_requests": count, "attempts": attempts, "transient_attempts": transient, "transient_rate": transient / attempts if attempts else 0.0, "p99_ms": _p99(latencies), "highwater": meter.highwater, "stage_model_coverage": coverage, "final_failures": failures, "task_protocol_failures": task_protocol_failures, "task_protocol_failure_rate": task_protocol_failures / count, "ok": not failures and transient / attempts <= 0.15 and meter.highwater == count}
 
 
 def _completed_highwater(rounds: Sequence[Mapping[str, object]]) -> int:
@@ -223,11 +245,11 @@ def _run_qualification_unchecked(manifest_path: Path, artifact_path: Path, trans
             rounds.append(result)
             if any("error=final:" in failure for failure in result["final_failures"]):
                 _atomic_json(artifact_path, {"ok": False, "reason": "global_final_failure", "rounds": rounds, "endpoint_snapshot": endpoint_snapshot, "highwater": _completed_highwater(rounds)})
-                raise CampaignError("stage=qualification: global protocol/schema/model failure")
+                raise CampaignError("stage=qualification: global transport/envelope/model failure")
             if result["ok"]:
                 artifact = {
                     **result, "rounds": rounds, "models": list(LIVE_MODELS),
-                    "protocol": "stepgame-v1", "code": "stepgame_qualification",
+                    "protocol": "stepgame-v2", "code": "stepgame_qualification",
                     "endpoint_snapshot": endpoint_snapshot,
                     "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
                     "qualification_ladder": list(candidates),

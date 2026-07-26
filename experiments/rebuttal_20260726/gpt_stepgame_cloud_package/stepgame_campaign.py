@@ -176,7 +176,7 @@ def _digest(value: str) -> str:
 def stable_idempotency_key(item_id: str, model: str, arm: str, stage: str, endpoint_snapshot: str = "", request: Mapping[str, object] | None = None) -> str:
     """Return a deterministic endpoint key, stable across explicit recovery."""
     serialized = json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(",", ":")) if request is not None else ""
-    payload = f"stepgame-v1|{item_id}|{model}|{arm}|{stage}|{endpoint_snapshot}|{serialized}"
+    payload = f"stepgame-v2|{item_id}|{model}|{arm}|{stage}|{endpoint_snapshot}|{serialized}"
     return f"stepgame-{_digest(payload)}"
 
 def _required(mapping: Mapping[str, object], names: set[str], anchor: str) -> None:
@@ -369,7 +369,7 @@ def _validate_envelope(response: Mapping[str, object], model: str, stage: str, i
     if (response.get("object") != "response" and response.get("type") != "response") or response.get("model") != model:
         raise CampaignError(f"stage={stage} item={item_id}: response envelope/model mismatch")
     status = response.get("status")
-    if status is not None and status != "completed":
+    if status != "completed":
         raise CampaignError(f"stage={stage} item={item_id}: response status={status}")
 
 

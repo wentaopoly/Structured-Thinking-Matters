@@ -10,10 +10,49 @@ import unittest
 PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE))
 
-from stepgame_freeze import FreezeError, build_freeze, canonical_json_bytes, required_paths, verify_freeze
+from stepgame_freeze import (
+    FreezeError, MODELS, PLANNED_LADDER, _all_binding_paths,
+    _read_canonical_artifact, _validate_artifact_metadata, _validate_bindings,
+    _validate_frozen_at, _validate_inputs, build_freeze, canonical_json_bytes,
+    required_paths, verify_freeze,
+)
 
 
 class FreezeTests(unittest.TestCase):
+    def test_low_level_freeze_inputs_and_artifacts_are_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(FreezeError, "代码或测试"):
+                _all_binding_paths(root)
+            with self.assertRaisesRegex(FreezeError, "endpoint_snapshot"):
+                _validate_inputs(root, "", "2026-07-26T00:00:00Z")
+            missing = root / "missing"
+            with self.assertRaisesRegex(FreezeError, "package root"):
+                _validate_inputs(missing, "snapshot", "2026-07-26T00:00:00Z")
+            with self.assertRaisesRegex(FreezeError, "frozen_at"):
+                _validate_frozen_at(1)
+            malformed = root / "malformed.json"
+            malformed.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(FreezeError, "无法读取"):
+                _read_canonical_artifact(malformed)
+            nonobject = root / "nonobject.json"
+            nonobject.write_bytes(canonical_json_bytes([]))
+            with self.assertRaisesRegex(FreezeError, "字段"):
+                _read_canonical_artifact(nonobject)
+            self._write_minimal_package(root)
+            artifact_path = root / "data" / "manifests" / "stepgame_freeze.json"
+            artifact = build_freeze(root, artifact_path, "snapshot", "2026-07-26T00:00:00Z")
+            wrong_models = {**artifact, "models": ["other"]}
+            with self.assertRaisesRegex(FreezeError, "models 或 ladder"):
+                _validate_artifact_metadata(wrong_models, "snapshot", ("other",), PLANNED_LADDER)
+            with self.assertRaisesRegex(FreezeError, "bindings 类型"):
+                _validate_bindings(root, artifact_path, {**artifact, "bindings": []})
+            self_bound = {**artifact, "bindings": {**artifact["bindings"], "data/manifests/stepgame_freeze.json": "0" * 64}}
+            with self.assertRaisesRegex(FreezeError, "自绑定"):
+                _validate_bindings(root, artifact_path, self_bound)
+            with self.assertRaisesRegex(FreezeError, "package root"):
+                verify_freeze(missing, artifact_path, "snapshot", MODELS, PLANNED_LADDER)
+
     def test_builds_canonical_self_contained_freeze(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
