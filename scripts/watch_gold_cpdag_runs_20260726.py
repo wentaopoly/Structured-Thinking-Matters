@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only collection of the two n=128 gold-CPDAG decomposition runs.
+"""Read-only collection of the n=128 gold-CPDAG decomposition streams.
 
 The collector deliberately has no Ray mutation path.  The UAT query is an HTTP
 GET and, when explicitly enabled, the only remote command is ``tar -cf -`` in
@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 COLLECTED = ROOT / "experiments/rebuttal_20260726/gold_cpdag_decomposition/collected"
 STATUS_PATH = COLLECTED / "live_gold_collection_status.json"
 NEXTRON_TAR = Path("/private/tmp/nextron_gold_cpdag_decomposition_tp2_20260726T0625Z.tar")
+NEXTRON_SEED62_TAR = Path("/private/tmp/nextron_gold_cpdag_decomposition_seed62_tp2_20260726.tar")
+NEXTRON_SEED62_CONTROLLER_LOG = Path("/private/tmp/nextron_gold_cpdag_decomposition_seed62_tp2_20260726.controller.log")
 UAT_DASHBOARD = "http://127.0.0.1:18265"
 UAT_JOB_ID = "raysubmit_GoldA100S52V3"
 UAT_KUBECONFIG = "/Users/wentsun/Downloads/nmlp-uat.yaml"
@@ -38,6 +40,19 @@ UAT_NAMESPACE = "uat-nmlp"
 UAT_POD = "nmlp-uat-group1-worker-qw8rw"
 UAT_OUTPUT_DIR = "experiments/rebuttal_20260726/gold_decomposition/gold-cpdag-decomposition-a100-seed52-20260726-v3/output"
 ARTIFACTS = ("frozen_plan.json", "results.json", "summary.json", "tier_decision.json")
+NEXTRON_SEED62_CONTRACT = {
+    "seed": 62,
+    "tensor_parallel_size": 2,
+    "n": 128,
+    "tier_id_hash": "993059e8bea620209446cd5ecf17ce114eb9db4df2334b438e1d8b80ee91fce5",
+    "dataset_sha256": "c7bc74205a19627a9c185258d04317a42b5ed9088dce9f98cbdb76f6ce9520be",
+    "oracle_sha256": "970fe2d254a71c727280989cd01b8697db43239c9e2e56a188fd25203f80319e",
+    "model_revision": "fc05daec18b0a78c049392ed2e771dde82bdf654",
+}
+
+
+class IncompleteNextronSeed62Archive(ValueError):
+    """The controller has started writing an archive but has not finished it."""
 
 
 def _utc_now() -> str:
@@ -194,6 +209,91 @@ def _collect_archive(archive: tarfile.TarFile, canonical: Path) -> tuple[str, di
         return _publish_candidate(candidate, canonical)
 
 
+def _nextron_seed62_contract_errors(run_dir: Path) -> list[str]:
+    """Validate seed-62-only provenance not covered by the shared auditor."""
+    try:
+        plan = json.loads((run_dir / "frozen_plan.json").read_text(encoding="utf-8"))
+        summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"nextron_seed62_contract_unreadable:{exc}"]
+    if not isinstance(plan, dict) or not isinstance(summary, dict):
+        return ["nextron_seed62_contract_artifacts_not_objects"]
+    decoder = plan.get("decoder")
+    tier_hashes = plan.get("tier_id_hashes")
+    tier_ids = plan.get("tier_ids")
+    errors: list[str] = []
+    if not isinstance(decoder, dict):
+        return ["nextron_seed62_contract_decoder_not_object"]
+    if type(decoder.get("seed")) is not int or decoder.get("seed") != NEXTRON_SEED62_CONTRACT["seed"]:
+        errors.append("nextron_seed62_contract_seed")
+    if type(decoder.get("tensor_parallel_size")) is not int or decoder.get("tensor_parallel_size") != NEXTRON_SEED62_CONTRACT["tensor_parallel_size"]:
+        errors.append("nextron_seed62_contract_tensor_parallel_size")
+    if type(summary.get("n")) is not int or summary.get("n") != NEXTRON_SEED62_CONTRACT["n"]:
+        errors.append("nextron_seed62_contract_n")
+    if plan.get("dataset_sha256") != NEXTRON_SEED62_CONTRACT["dataset_sha256"]:
+        errors.append("nextron_seed62_contract_dataset_sha256")
+    if plan.get("oracle_sha256") != NEXTRON_SEED62_CONTRACT["oracle_sha256"]:
+        errors.append("nextron_seed62_contract_oracle_sha256")
+    if decoder.get("model_revision") != NEXTRON_SEED62_CONTRACT["model_revision"]:
+        errors.append("nextron_seed62_contract_model_revision")
+    if not isinstance(tier_hashes, dict) or tier_hashes.get("128") != NEXTRON_SEED62_CONTRACT["tier_id_hash"]:
+        errors.append("nextron_seed62_contract_tier_id_hash_128")
+    expected_ids = tier_ids.get("128") if isinstance(tier_ids, dict) else None
+    if not isinstance(expected_ids, list) or hashlib.sha256(
+        json.dumps(expected_ids, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    ).hexdigest() != NEXTRON_SEED62_CONTRACT["tier_id_hash"]:
+        errors.append("nextron_seed62_contract_frozen_128_ids")
+    return errors
+
+
+def _nextron_seed62_runner_exit(extracted: Path) -> int:
+    """Require the launcher completion sentinel before accepting its output."""
+    exit_code_path = extracted / "runner_exit_code.txt"
+    runner_log = extracted / "runner.log"
+    if not exit_code_path.is_file() or not runner_log.is_file():
+        raise IncompleteNextronSeed62Archive("nextron_seed62_archive_missing_completion_artifacts")
+    value = exit_code_path.read_text(encoding="utf-8").strip()
+    try:
+        code = int(value)
+    except ValueError as exc:
+        raise ValueError(f"nextron_seed62_runner_exit_code_invalid:{value!r}") from exc
+    if str(code) != value:
+        raise ValueError(f"nextron_seed62_runner_exit_code_invalid:{value!r}")
+    if code != 0:
+        raise ValueError(f"nextron_seed62_runner_exit_code_not_zero:{code}")
+    return code
+
+
+def _publish_nextron_seed62_candidate(candidate: Path, canonical: Path) -> tuple[str, dict[str, Any]]:
+    report = dict(_validate(candidate))
+    contract_errors = _nextron_seed62_contract_errors(candidate)
+    if contract_errors:
+        report["validation_errors"] = list(report.get("validation_errors", [])) + contract_errors
+        report["outcome_evidence"] = False
+    if not _valid_report(report):
+        return "invalid", report
+    if canonical.exists():
+        valid, existing = _canonical_cache(canonical)
+        if valid:
+            return "valid", existing or report
+        return "invalid", {"validation_errors": ["canonical_exists_not_verified"], "outcome_evidence": False}
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(candidate, canonical)
+    return "valid", report
+
+
+def _collect_nextron_seed62_archive(archive: tarfile.TarFile, canonical: Path) -> tuple[str, dict[str, Any]]:
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".incoming-", dir=canonical.parent) as temporary:
+        extracted = Path(temporary) / "extract"
+        extract_tar_safely(archive, extracted)
+        _nextron_seed62_runner_exit(extracted)
+        run_dir = _find_run_dir(extracted)
+        candidate = Path(temporary) / "candidate"
+        shutil.move(str(run_dir), candidate)
+        return _publish_nextron_seed62_candidate(candidate, canonical)
+
+
 def collect_nextron(tar_path: Path = NEXTRON_TAR, canonical: Path | None = None) -> dict[str, Any]:
     canonical = canonical or COLLECTED / "nextron_seed42"
     cached, report = _canonical_cache(canonical)
@@ -208,6 +308,49 @@ def collect_nextron(tar_path: Path = NEXTRON_TAR, canonical: Path | None = None)
                 "validation_errors": checked.get("validation_errors", [])}
     except (OSError, tarfile.TarError, ValueError) as exc:
         return {"state": "invalid", "source": "nextron_tar", "error": str(exc), "artifact_hashes": {}}
+
+
+def _nextron_seed62_stream_state(reason: str, tar_path: Path) -> dict[str, Any]:
+    """Distinguish an unstarted stream from a controller still producing one."""
+    running = NEXTRON_SEED62_CONTROLLER_LOG.is_file() and NEXTRON_SEED62_CONTROLLER_LOG.stat().st_size > 0
+    return {
+        "state": "running" if running else "pending",
+        "reason": reason,
+        "tar": str(tar_path),
+        "artifact_hashes": {},
+    }
+
+
+def collect_nextron_seed62(
+    tar_path: Path = NEXTRON_SEED62_TAR,
+    canonical: Path | None = None,
+) -> dict[str, Any]:
+    """Collect the seed-62 TP=2 run only after its terminal archive is complete."""
+    canonical = canonical or COLLECTED / "nextron_seed62"
+    cached, report = _canonical_cache(canonical)
+    if cached:
+        contract_errors = _nextron_seed62_contract_errors(canonical)
+        if not contract_errors:
+            return {"state": "valid", "source": "cache", "artifact_hashes": _report_artifact_hashes(report or {})}
+    if not tar_path.exists():
+        return _nextron_seed62_stream_state("tar_absent", tar_path)
+    if tar_path.stat().st_size == 0:
+        return _nextron_seed62_stream_state("tar_zero_bytes", tar_path)
+    try:
+        with tarfile.open(tar_path, mode="r:*") as archive:
+            state, checked = _collect_nextron_seed62_archive(archive, canonical)
+        return {
+            "state": state,
+            "source": "nextron_seed62_tar",
+            "artifact_hashes": _report_artifact_hashes(checked),
+            "validation_errors": checked.get("validation_errors", []),
+        }
+    except IncompleteNextronSeed62Archive as exc:
+        return _nextron_seed62_stream_state(str(exc), tar_path)
+    except tarfile.TarError as exc:
+        return _nextron_seed62_stream_state(f"tar_incomplete_or_unreadable:{exc}", tar_path)
+    except (OSError, ValueError) as exc:
+        return {"state": "invalid", "source": "nextron_seed62_tar", "error": str(exc), "artifact_hashes": {}}
 
 
 def _get_uat_job(timeout: float = 10.0) -> dict[str, Any]:
@@ -253,7 +396,8 @@ def collect_uat(*, enabled: bool, canonical: Path | None = None) -> dict[str, An
 
 def run_once(*, include_uat: bool = False) -> dict[str, Any]:
     status = {"schema_version": 1, "updated_utc": _utc_now(), "n": 128,
-              "nextron_seed42": collect_nextron(), "uat_a100_seed52": collect_uat(enabled=include_uat)}
+              "nextron_seed42": collect_nextron(), "nextron_seed62": collect_nextron_seed62(),
+              "uat_a100_seed52": collect_uat(enabled=include_uat)}
     _atomic_json(STATUS_PATH, status)
     return status
 

@@ -1,6 +1,6 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 15:40 Europe/Paris.
+Last updated: 2026-07-26 16:58 Europe/Paris.
 
 ## Reviewer concern addressed
 
@@ -146,24 +146,50 @@ several 16,384-token generations are unusually long. It is an upper planning
 bound rather than a completion prediction; the live run is kept because
 stopping it would discard non-checkpointed full-tier computation.
 
+## Independent Nextron seed-62 replication
+
+After the validated seed-42 run released Nextron, both RTX 6000 Ada cards
+were reassigned to a third frozen n=128 decomposition:
+
+- seed 62, TP=2, temperature 0.6, top-p 0.95;
+- exact same frozen 128-ID order and tier hash as seed 42;
+- exact same dataset, oracle, immutable model revision, runner and pipeline
+  hashes as the validated seed-42 protocol;
+- launched at 2026-07-26 16:49 Europe/Paris;
+- both GPUs passed the start gate with the model engine present and about
+  26.1 GiB allocated on each card;
+- controller heartbeats are current. The local tar intentionally remains
+  zero bytes until the remote runner exits and begins its one-shot terminal
+  transfer.
+
+The launch contract is
+`nextron_seed62_tp2_n128.launch.json`. This run is not mixed into the TP=1
+H100 full-seed matrix and does not repeat any of its 24 logical shard keys.
+It remains execution evidence only until runner exit code 0, safe archive
+extraction, exact-ID/hash checks and the independent n=128 validator all
+pass.
+
 ## Automatic result collection and validation
 
-A 60-second read-only collector is active for both n=128 replications:
+A 60-second read-only collector is active for all three n=128 replications:
 
 - collector: `scripts/watch_gold_cpdag_runs_20260726.py`
-- focused tests: `tests/test_watch_gold_cpdag_runs_20260726.py` (7 tests)
+- focused tests: `tests/test_watch_gold_cpdag_runs_20260726.py` (11 tests)
 - live state:
   `collected/live_gold_collection_status.json`
 - canonical destinations:
-  `collected/nextron_seed42/` and `collected/uat_a100_seed52/`
+  `collected/nextron_seed42/`, `collected/uat_a100_seed52/`, and
+  `collected/nextron_seed62/`
 
-The Nextron collector does not extract a zero-byte or partial final tar. The
-UAT path performs only a fixed Ray HTTP GET while the job is active and
-cannot submit, stop, or restart work. Only after Ray reports `SUCCEEDED` with
-exit code zero may it stream a read-only tar from the fixed output directory.
-Both sources reject absolute paths, `..`, links, devices, and duplicate tar
-members before any extraction. A candidate is published atomically only
-after the independent n=128 validator confirms the exact frozen record order,
-dataset and oracle hashes, model revision, summary bookkeeping, complete
-answers, and `outcome_evidence=true`; an invalid candidate cannot overwrite a
-valid canonical result.
+The Nextron collectors do not extract a zero-byte or partial final tar; the
+seed-62 path additionally requires root `runner_exit_code.txt == 0` and a
+terminal runner log before validation. The UAT path performs only a fixed Ray
+HTTP GET while the job is active and cannot submit, stop, or restart work.
+Only after Ray reports `SUCCEEDED` with exit code zero may it stream a
+read-only tar from the fixed output directory. All sources reject absolute
+paths, `..`, links, devices, and duplicate tar members before any extraction.
+A candidate is published atomically only after the independent n=128
+validator confirms the exact frozen record order, dataset and oracle hashes,
+model revision, summary bookkeeping, complete answers, and
+`outcome_evidence=true`; an invalid candidate cannot overwrite a valid
+canonical result.

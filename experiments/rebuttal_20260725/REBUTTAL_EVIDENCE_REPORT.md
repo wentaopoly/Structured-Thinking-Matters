@@ -9,11 +9,11 @@
 | 审稿关切 | 当前状态 | 最有用的证据 |
 |---|---|---|
 | scramble 可能生成无效 CPDAG，因此存在 validity confound | **已直接解决（A）** | 新的 192 组 validity-preserving graph-only probe；所有原图、反事实图和序列化控制均经 oracle 验证 |
-| Turn 1 构图错误与 Turn 2 读图错误没有拆开 | **已直接解决（A）** | matched gold-CPDAG n=64 与新完成 n=128：n=128 的 paired 117 accuracy 相同，净 all-record gain 来自 10 个 Turn-1 coverage cases；gold Turn 2 仍有 5/128 errors |
+| Turn 1 构图错误与 Turn 2 读图错误没有拆开 | **已直接解决（A/C）** | matched gold-CPDAG n=64 与新完成 n=128；另有 full-1162 query-level symbolic decomposition：980 个 exact-valid generated graph 上，Turn-2 与 graph truth 一致 966 次，solver sensitivity 下纯 readout error 12 次 |
 | YES 类别 precision / recall 未报告，提升可能只是多预测 YES | **数字已解决（B）** | 主结果 precision 81.51%→88.37%，recall 66.11%→84.44%；两者同时改善 |
 | seed 42 是否特殊；三 seed 波动较大 | **部分解决；新 A 级 full run 进行中（A/B/C）** | 完整 split 的历史向量可复算，另有 n=6 balanced-200；新的 3 seeds × 2 methods × 4 shards matched campaign 已启动，但完成前不能引用 full-run 结论 |
 | headline gain 是否超过随机 seed 方差 | **部分解决；新 A 级 full run 进行中（A/B/C）** | 历史 seed 42/62 的 paired item-level 结果均为正；新的完整三-seed 配对矩阵正在运行，但 item bootstrap 和未完成 shard 都不能替代最终 across-seed uncertainty |
-| schema 未强制 acyclicity，却称为 CPDAG | **已量化，但方法限制仍存在（A/C）** | 冻结 n=64 中 53/64 通过 exhaustive extension / essential-graph 检查；保存完整 Turn-1 的 legacy full split 为 928/1162；schema 本身仍不保证完整 CPDAG validity |
+| schema 未强制 acyclicity，却称为 CPDAG | **已量化，但方法限制仍存在（A/C）** | 冻结 n=64 中 53/64 通过 exhaustive extension / essential-graph 检查；保存完整 Turn-1 的 legacy runs 为 928/1162 和 980/1162；schema 本身仍不保证完整 CPDAG validity |
 | Gemma 与 GPT 使用不同 inference setting，比较不公平 | **部分解决（A）** | 新的 GPT-5.6 Terra/Luna full matched 内部对照；Terra auto/forced tool-call compliance 均为 50/50。仍未 matched rerun Gemma，不能作公平 GPT/Gemma 绝对比较 |
 | 只在一个 benchmark 上，外推范围窄 | **仅部分缓解（C）** | 历史 n=7 / Alarm / Asia 图族结果仍属于 Corr2Cause 形式；不能声称迁移到 intervention、SCM 或真实因果问答 |
 | 实验动机不够强 | **可由新证据加强（A）** | graph-only probe 显示答案会随有效图语义改变，而不是只受格式影响；gold 分解定位了 Turn-1 coverage 瓶颈 |
@@ -199,7 +199,7 @@ generation 明显提高了总体可解析和 graph-valid coverage，但没有把
 - full-1162 E5/L3 是保存完整图的 legacy 产物，缺少本次冻结实验级别的
   immutable revision 和运行 provenance，证据等级低于新 n=64 审计。
 
-### 3.6 n=128 replication：seed 42 已完成，seed 52 运行中
+### 3.6 n=128 replication：seed 42 已完成，seed 52 / 62 运行中
 
 Nextron seed-42 replication 已完成。最终 tar 仅在远端进程正常退出后才开始
 一次性传输；collector 拒绝绝对路径、`..`、links、devices 和重复 tar
@@ -240,10 +240,19 @@ UAT seed-52 replication 仍在 1 × A100 80GB、TP=1、eager mode 下运行。�
 4-record batches 持续前进，无 fatal。它在 Ray `SUCCEEDED`、exit code 0、
 最终 S3 sync 以及同一 n=128 validator 全部通过前仍不是 outcome evidence。
 
+Nextron 两张 RTX 6000 Ada 在 seed-42 完成并释放后，已接管独立 seed-62
+replication。该任务冻结相同 128 IDs、dataset/oracle hash、模型 revision 和
+seed-42 使用的 TP=2 协议；2026-07-26 16:49 Europe/Paris 启动，controller
+持续写入 heartbeat，最终 tar 仍为 0 bytes 是“远端运行中、尚未开始终态传输”
+的预期状态。collector 只有在 runner exit code=0、终态 archive 可安全解包且
+同一 validator 通过后才发布结果。该任务与 TP=1 H100 full-seed campaign
+不共享 logical key，也不构成重复计算。
+
 执行与验证路径：
 
 - [`live gold run status`](../rebuttal_20260726/gold_cpdag_decomposition/LAUNCH_STATUS.md)
 - [`atomic collection state`](../rebuttal_20260726/gold_cpdag_decomposition/collected/live_gold_collection_status.json)
+- [`Nextron seed-62 launch contract`](../rebuttal_20260726/gold_cpdag_decomposition/nextron_seed62_tp2_n128.launch.json)
 - [`validated Nextron n=128 artifacts`](../rebuttal_20260726/gold_cpdag_decomposition/collected/nextron_seed42)
 - [`independent n=128 reporting audit`](../rebuttal_20260726/gold_cpdag_decomposition/collected/nextron_seed42_validation.json)
 - [`read-only collector`](../../scripts/watch_gold_cpdag_runs_20260726.py)
@@ -266,6 +275,72 @@ UAT seed-52 replication 仍在 1 × A100 80GB、TP=1、eager mode 下运行。�
 - [`oracle byte-exact regeneration audit`](oracle_reproducibility_audit.json)
 
 注意：`nextron_tp2_full64/output/full64/summary.json` 的 predicted-arm 指标被早期过严的 separating-set parser 污染，已明确标为 superseded；不要引用其中 42.19% 的 predicted accuracy。最终 Turn-2 指标以上述 materialized repair 为准。
+
+### 3.7 full-1162 query-level symbolic decomposition
+
+利用完整保存于 S3 的 legacy structured seed-62 产物，在不进行任何新模型调用的
+情况下，对每个 generated graph 计算：
+
+`z = q(G_pred, hypothesis)`，
+
+即严格枚举该图的全部 consistent DAG extensions 后，当前 hypothesis 是否在
+所有 extension 上成立。再把 `z`、模型 Turn-2 answer `yhat`、官方标签 `y`
+和独立 premise solver truth `y*` 放入同一个逐样本分解。
+
+输入门槛全部通过：
+
+- dataset、compact predictions 均为 1,162 条，label 和 `num_variables`
+  逐行一致；
+- S3 prefix 当前包含 1,162 个 Turn-1 graph 和 1,162 个 Turn-2 answer；
+- 1,162 个 graph 文件 ID 连续无缺失，每文件 SHA-256 与聚合 manifest hash
+  均已保存；
+- exhaustive validator 接受 980/1,162 = **84.34%** generated graphs；
+  182 个 invalid graph 保留为 Turn-1 validity/coverage failure，不强行赋予
+  graph truth；
+- 0 solver error、0 graph-query evaluator error，机器可读结果
+  `outcome_evidence=true`（仅在下述 C 级描述性范围内）。
+
+在 980 个 exact-valid graph 上：
+
+| 阶段分解 | 官方标签主视图 | 独立 solver sensitivity |
+|---|---:|---:|
+| graph query 正确：`z=target` | 961/980 = 98.06% | **976/980 = 99.59%** |
+| Turn 2 与 generated graph 一致：`yhat=z` | **966/980 = 98.57%** | **966/980 = 98.57%** |
+| Turn 2 正确：`yhat=target` | 955/980 = 97.45% | 966/980 = 98.57% |
+| graph 与 Turn 2 均正确 | 951/980 = 97.04% | 964/980 = 98.37% |
+| 纯 Turn-2/readout error | 10/980 = 1.02% | **12/980 = 1.22%** |
+| Turn-1 query-wrong，Turn 2 忠实跟随 | 15/980 = 1.53% | **2/980 = 0.20%** |
+| answer 覆盖/绕过错误 graph | 4/980 = 0.41% | 2/980 = 0.20% |
+
+两个视图的差异不能省略：完整 benchmark 有 18 个 official-label /
+independent-solver disagreement。13 个在官方标签视图中看似 Turn-1
+query-wrong 的样本，在 solver sensitivity 中不再属于该类。因此官方标签仍是
+主视图，但不能利用已知 label disagreement 把 Turn-1 错误数夸大。
+
+这项分析与 gold experiment 互补：gold experiment 通过 intervention 比较
+predicted/gold graph；本分析则在 full split 上直接测量 Turn 2 是否忠实于
+generated graph 对当前 query 所定义的答案。结果支持“在 graph-theoretically
+valid 的子集中，Turn 2 通常忠实读图，剩余 readout error 较少”；同时
+182/1,162 的 invalid graph 表明 Turn-1 validity/coverage 仍是不可忽略的问题。
+
+证据等级与边界：
+
+- 原 run 完整、最终 S3 `success_final`、逐文件 hash 和离线复算可审计，但没有
+  固定 immutable model revision，因此总体仍是 **C 级描述性 legacy evidence**，
+  不能替代新的 A 级 gold 或 full-seed campaign；
+- exact validity 证明 graph 本体是 essential graph，不证明其与自然语言 premise
+  一致，也不验证 `non_adjacent` separating-set token 语义；
+- `graph_override_bypass` 是行为记账，不证明模型采用了某个内部机制；
+- Corr2Cause query 是 universal binary：若 hypothesis 不能在所有 extension
+  上成立则 `z=0`，不是 NA；只有 evaluator exception 才排除。本次为 0 exception。
+
+复算与校验路径：
+
+- [`concise result and limits`](../rebuttal_20260726/symbolic_query_decomposition/README.md)
+- [`full row-level decomposition`](../rebuttal_20260726/symbolic_query_decomposition/structured_seed62_full1162.json)
+- [`source and S3 lineage`](../rebuttal_20260726/symbolic_query_decomposition/source_provenance.json)
+- [`deterministic fail-closed script`](../../analysis/decompose_generated_graph_query_20260726.py)
+- [`six-test validation suite`](../../tests/test_decompose_generated_graph_query_20260726.py)
 
 ## 4. YES precision / recall 与“只是在多预测 YES”
 
@@ -350,12 +425,13 @@ paired item-level 复算：
 - Qwen3.5-27B revision、数据 hash、runtime 与解码设置全部冻结；
 - 每个 method/seed 使用完全相同的四-shard 硬件映射；
 - 每样本原子 checkpoint，300 秒周期 S3 sync，并要求成功的 final sync；
-- 2026-07-26 16:10 Europe/Paris 的可审计状态为
-  6 `SUCCEEDED`、4 `RUNNING`、14 resource-pending、0 authoritative
+- 2026-07-26 16:57 Europe/Paris 的可审计状态为
+  7 `SUCCEEDED`、4 `RUNNING`、13 resource-pending、0 authoritative
   inference failure。
 - 当前四个 H100 lane 分布为 BLCR 1、Petko 1、UAT 2；另有 UAT A100 1
   张运行独立 gold seed-52。Nextron 的 gold seed-42 n=128 已完成并通过
-  独立验证，其两张 RTX 6000 Ada 已释放。当前合计 5 张 GPU 在运行本项目；
+  独立验证，其两张 RTX 6000 Ada 已立即用于独立 gold seed-62。当前合计
+  **7 张 GPU** 在运行本项目；
   BLCR/UAT 的外部 placement group 不计入。
 - UAT 新增的两个 H100 只接管了当时尚未产生样本的 seed-42 shard-02
   baseline/structured 配对任务，旧 Petko ID 已成功 stop 并从 authoritative
@@ -365,7 +441,7 @@ paired item-level 复算：
   队列。它不增加当前物理 GPU 数，但会在 seed-42 配对任务结束后维持两条
   已知 H100 lane 连续运行；旧 ID 已从 24-key authoritative map 排除。
 
-当前六个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
+当前七个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
 
 | Method | Seed | Shard | n | Accuracy | YES P | YES R | YES F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -374,16 +450,18 @@ paired item-level 复算：
 | baseline | 42 | 01 | 290 | 92.07% | 84.21% | 65.31% | 73.56% |
 | structured | 42 | 01 | 290 | 96.21% | 89.58% | 87.76% | 88.66% |
 | baseline | 42 | 02 | 291 | 92.10% | 82.50% | 67.35% | 74.16% |
+| structured | 42 | 02 | 291 | 94.85% | 84.00% | 85.71% | 84.85% |
 | structured | 42 | 03 | 291 | 96.56% | 87.50% | 82.35% | 84.85% |
 
 这些数字目前只能证明执行链和数据完整性，不能用于 method 间 paired gain：
 structured seed 62 与 baseline seed 42 不是配对比较，seed-42 baseline 仍缺
-shard 03。seed-42 shard-01 虽已形成同 seed、同硬件的 paired shard，
+shard 03，structured seed-42 仍缺 shard 00。seed-42 shard-01/02 虽已形成
+同 seed、同硬件的 paired shard，
 但单个 weighted shard 仍不能替代 full split。只有同一 method/seed 的四个
 shard 都完成并按原始 1,162 ID 确定性聚合后，才可加入 rebuttal 的
 full-split seed 结论。
 
-自动聚合器当前报告 18 个缺失 shard key、0 个 invalid key、0 个 validation
+自动聚合器当前报告 17 个缺失 shard key、0 个 invalid key、0 个 validation
 error，且 `outcome_evidence=false`。它只有在六个 method/seed arm 均精确覆盖
 1,162 个冻结 ID 后才会计算 matched seed 与 three-seed 结果，因此运行中的
 partial shard 不会被误用为 rebuttal outcome。
@@ -400,6 +478,7 @@ partial shard 不会被误用为 rebuttal outcome。
 - [`fourth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1334Z.json)
 - [`fifth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1350Z.json)
 - [`sixth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1406Z.json)
+- [`seventh-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1458Z.json)
 
 ## 6. Gemma / GPT inference-setting mismatch
 
@@ -558,7 +637,8 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 
 1. **Turn 1 schema-valid 未必语义 valid；Turn 2 也可能读图错误；需要 gold CPDAG**
    - 状态：已直接解决。
-   - 数据：n=64 matched gold experiment + Turn-1 三层审计；predicted coverage 61/64，gold 64/64，all-record accuracy 92.19% vs 96.88%；61 个 paired Turn-2 答案完全相同。
+   - 数据：n=64 与 n=128 matched gold experiment + Turn-1 三层审计；另有 full-1162 symbolic decomposition。在 980 个 exact-valid generated graph 上，Turn-2/graph agreement 966/980；solver sensitivity 下 graph query correct 976/980、pure readout error 12/980。
+   - 边界：full-1162 decomposition 的 source run 没有 immutable model revision，只是 C 级描述性补充；不能替代新的 A 级 gold intervention。
 
 2. **scope 窄，未验证 interventions / SCM / real-world claims**
    - 状态：未解决。
@@ -574,7 +654,7 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 |---|---|---|
 | 1. multi-seed robustness | **部分解决；A 级 full matched campaign 在跑** | 历史 seed 42/62 paired gain 均为正，balanced-200 structured 更稳定；24-job 完成前不能声称 across-seed concern 已解决 |
 | 2. broader causal / structured tasks | **未解决** | n=7 / Alarm / Asia 只是同一 formal task；四组 CLADDER legacy pilot 为持平或负向，不能支持正面 transfer claim |
-| 3. graph generation vs graph reasoning | **已用 n=64 直接解决；两个 n=128 replication 在跑** | 61 个 paired Turn-2 answer 相同，3 个 gold rescue 来自 Turn-1 coverage；不能外推为 gold content 永远不影响 Turn 2 |
+| 3. graph generation vs graph reasoning | **A 级 gold n=128 seed-42 已完成，另有 C 级 full-1162 query decomposition；seed-52/62 在跑** | n=128 净 gain 来自 Turn-1 coverage；full-1162 的 980 个 valid graph 上 Turn-2/graph agreement 98.57%，solver sensitivity 仅 12 个 pure readout error；legacy source 未 pin revision |
 | 4. intermediate validity and validity-preserving perturbation | **scramble confound 已解决；模型生成图有效率已量化** | valid counterfactual 29.17% flip vs 3.13% serialization control；n=64 graph-valid 53/64，legacy constrained full split 928/1162；schema 仍不保证 validity |
 
 这四项中，第 3 项和第 4 项的大部分已有正面、逐样本可审计证据；第 1 项取决于
@@ -598,21 +678,22 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 
 1. valid counterfactual 29.17% flip vs serialization control 3.13%；
 2. predicted graph coverage 61/64 vs gold 64/64，all-record accuracy 92.19% vs 96.88%；61 个 paired Turn-2 答案完全相同，3 个 rescue 均来自 coverage；
-3. 主结果 YES P 81.51→88.37、R 66.11→84.44，反驳“只多预测 YES”。
-4. GPT-5.6 Terra +0.60 pp（不显著）与 Luna +11.79 pp（显著）共同说明正向但模型依赖；配套报告 YES P/R/F1。
+3. full-1162 symbolic decomposition：980 个 exact-valid graph 上 Turn-2/graph agreement 98.57%；solver sensitivity 下 graph query correct 99.59%，pure readout error 1.22%；同时披露其 C 级 legacy provenance；
+4. 主结果 YES P 81.51→88.37、R 66.11→84.44，反驳“只多预测 YES”。
+5. GPT-5.6 Terra +0.60 pp（不显著）与 Luna +11.79 pp（显著）共同说明正向但模型依赖；配套报告 YES P/R/F1。
 
 优先级 2：
 
-5. Terra auto/forced 均 50/50 tool-call compliant，只用于 compliance 层面回应 inference-setting concern；
-6. Turn-1 61 schema-valid / 53 exhaustive graph-valid / 48 normalized exact-gold，以及 legacy full split 928/1162 graph-valid，用于量化而不是回避 CPDAG validity；
-7. seed 42 与 seed 62 的 paired delta 均为正，但同时承认缺 full matched 三 seed；
-8. n=7 / Alarm / Asia 只用于说明同一 formal task 内图族扩展。
+6. Terra auto/forced 均 50/50 tool-call compliant，只用于 compliance 层面回应 inference-setting concern；
+7. Turn-1 61 schema-valid / 53 exhaustive graph-valid / 48 normalized exact-gold，以及 legacy full runs 928/1162、980/1162 graph-valid，用于量化而不是回避 CPDAG validity；
+8. seed 42 与 seed 62 的 paired delta 均为正，但同时承认缺 full matched 三 seed；
+9. n=7 / Alarm / Asia 只用于说明同一 formal task 内图族扩展。
 
 必须主动披露：
 
-9. Gemma 未按同一 GPT protocol matched rerun，跨模型绝对比较仍不公平；
-10. GPT Terra 效应不显著，Luna 有已审计 parser repair/concurrency resume；
-11. scope 未扩展到 intervention / SCM；现有 CLADDER legacy pilot 为持平或负向，不能作为正面 transfer evidence；
-12. 新的 n=192 与 n=64 均是描述性冻结 pilot，而不是全测试集多 seed replication。
+10. Gemma 未按同一 GPT protocol matched rerun，跨模型绝对比较仍不公平；
+11. GPT Terra 效应不显著，Luna 有已审计 parser repair/concurrency resume；
+12. scope 未扩展到 intervention / SCM；现有 CLADDER legacy pilot 为持平或负向，不能作为正面 transfer evidence；
+13. 新的 n=192 与 n=64 均是描述性冻结 pilot；full-1162 symbolic decomposition 虽覆盖完整 split，但 source revision 未 pin，也不是多 seed replication。
 
 机器可读索引与精确 SHA-256：[`final_evidence_index.json`](final_evidence_index.json) 和 [`final_checksums.sha256`](final_checksums.sha256)。
