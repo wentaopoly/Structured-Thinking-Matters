@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -15,8 +16,12 @@ PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE))
 
 from stepgame_freeze import build_freeze
-from stepgame_live_gate import LiveGateError, validate_qualification
-from stepgame_qualification import _run_qualification_unchecked
+from stepgame_campaign import CampaignTransientError
+from stepgame_live_gate import (
+    LiveGateError, _attempt_totals, _capacity_ok, _object,
+    validate_qualification,
+)
+from stepgame_qualification import _run_qualification_unchecked, _task_protocol_outcome
 
 
 MODELS = ("gpt-5.6-terra", "gpt-5.6-luna")
@@ -147,6 +152,112 @@ class LiveGateTests(unittest.TestCase):
     def test_accepts_a_real_small_qualification_artifact(self) -> None:
         digest = self._validate()
         self.assertEqual(digest, hashlib.sha256(self._artifact_bytes).hexdigest())
+
+    def test_low_level_gate_types_and_attempt_metadata_are_fail_closed(self) -> None:
+        self.assertFalse(_capacity_ok(True, 1, 1, 0, []))
+        self.assertFalse(_capacity_ok(1, True, 1, 0, []))
+        self.assertFalse(_capacity_ok(1, 1, 0, 0, []))
+        self.assertFalse(_capacity_ok(1, 1, 1, True, []))
+        nonobject = self.root / "nonobject.json"
+        _write_canonical(nonobject, [])
+        with self.assertRaisesRegex(LiveGateError, "object required"):
+            _object(nonobject)
+        with self.assertRaisesRegex(LiveGateError, "retry count"):
+            _attempt_totals(self._audit_path(), [], "key")
+        invalid_attempt = [{
+            "latency_ms": "bad", "status": "complete", "error": None,
+            "idempotency_key": "key", "task_protocol_valid": True,
+            "task_protocol_error": None,
+        }]
+        with self.assertRaisesRegex(LiveGateError, "attempt invalid"):
+            _attempt_totals(self._audit_path(), invalid_attempt, "key")
+        bad_metadata = [{
+            "latency_ms": 1.0, "status": "complete", "error": None,
+            "idempotency_key": "key", "task_protocol_valid": "yes",
+            "task_protocol_error": None,
+        }]
+        with self.assertRaisesRegex(LiveGateError, "task protocol metadata"):
+            _attempt_totals(self._audit_path(), bad_metadata, "key")
+        mismatched = [{
+            "latency_ms": 1.0, "status": "complete", "error": None,
+            "idempotency_key": "key", "task_protocol_valid": False,
+            "task_protocol_error": None,
+        }]
+        with self.assertRaisesRegex(LiveGateError, "validity/error mismatch"):
+            _attempt_totals(self._audit_path(), mismatched, "key")
+        artifact = self._artifact_value()
+        artifact["rounds"] = []
+        _write_canonical(self.artifact, artifact)
+        with self.assertRaisesRegex(LiveGateError, "rounds schema"):
+            self._validate()
+
+    def test_accepts_audited_task_protocol_failure_but_rejects_forged_metadata(self) -> None:
+        artifact = self._artifact_value()
+        audit = self._audit_value(2)
+        raw_response = audit["attempts"][-1]["raw_response"]
+        raw_response["output_text"] = '{"answer":"up"}'
+        protocol_valid, protocol_error = _task_protocol_outcome(raw_response, _item(), str(audit["stage"]))
+        if protocol_valid or protocol_error is None:
+            self.fail("invalid task response unexpectedly passed")
+        audit["attempts"][-1]["task_protocol_valid"] = False
+        audit["attempts"][-1]["task_protocol_error"] = protocol_error
+        for container in (artifact, artifact["rounds"][0]):
+            container["task_protocol_failures"] = 1
+            container["task_protocol_failure_rate"] = 1 / 12
+        _write_canonical(self.artifact, artifact)
+        _write_canonical(self._audit_path(2), audit)
+        self.assertEqual(self._validate(), hashlib.sha256(self.artifact.read_bytes()).hexdigest())
+
+        audit["attempts"][-1]["task_protocol_error"] = "forged parser evidence"
+        _write_canonical(self._audit_path(2), audit)
+        with self.assertRaises(LiveGateError):
+            self._validate()
+
+    def test_rejects_completed_audit_with_missing_response_status(self) -> None:
+        audit = self._audit_value()
+        audit["attempts"][-1]["raw_response"].pop("status")
+        _write_canonical(self._audit_path(), audit)
+        with self.assertRaisesRegex(LiveGateError, "completed response invalid"):
+            self._validate()
+
+    def test_accepts_audited_transient_fallback_round(self) -> None:
+        class FallbackTransport(_Transport):
+            def __init__(self) -> None:
+                self._barrier = None
+                self._lock = threading.Lock()
+                self._failing_key: str | None = None
+
+            def request(self, request: dict[str, object], key: str) -> dict[str, object]:
+                with self._lock:
+                    if self._failing_key is None:
+                        self._failing_key = key
+                    fail = key == self._failing_key
+                time.sleep(0.02)
+                if fail:
+                    raise CampaignTransientError("http=429")
+                if request.get("tools"):
+                    graph = {
+                        "nodes": ["Ada", "Bea"],
+                        "edges": [{"source": "Ada", "target": "Bea", "direction": "left", "evidence_sentence_id": 1}],
+                    }
+                    return {"object": "response", "status": "completed", "model": request["model"], "output": [{"type": "function_call", "name": "SpatialConstraintGraph", "arguments": json.dumps(graph)}]}
+                if "Record every explicitly stated" in str(request["input"]):
+                    return {"object": "response", "status": "completed", "model": request["model"], "output_text": "1: Ada is to the left of Bea."}
+                return {"object": "response", "status": "completed", "model": request["model"], "output_text": '{"answer":"left"}'}
+
+        artifact = self.root / "fallback.json"
+        result = _run_qualification_unchecked(
+            self.manifest, artifact, FallbackTransport(), candidates=(24, 12),
+            source_dir=self.source_dir, endpoint_snapshot=self.endpoint,
+            freeze_path=self.freeze,
+        )
+        self.assertEqual(result["candidate"], 12)
+        digest = validate_qualification(
+            artifact, self.endpoint, 12, MODELS, (24, 12), STAGES,
+            self.manifest, self.source_dir, self.freeze,
+            PACKAGE / "stepgame_qualification.py",
+        )
+        self.assertEqual(digest, hashlib.sha256(artifact.read_bytes()).hexdigest())
 
     def test_rejects_artifact_binding_capacity_coverage_and_rates(self) -> None:
         cases = (

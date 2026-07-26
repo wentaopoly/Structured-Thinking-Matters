@@ -18,7 +18,8 @@ from stepgame_campaign import (
     CampaignError, CampaignHardStop, CampaignTransientError,
 )
 from stepgame_qualification import (
-    _run_qualification_unchecked, _validate_response, run_qualification,
+    _run_qualification_unchecked, _validate_response, _validate_task_protocol,
+    run_qualification,
 )
 from stepgame_freeze import build_freeze
 
@@ -46,14 +47,14 @@ class Transport:
             self.barrier.wait(timeout=5)
         if request.get("tools"):
             graph = {"nodes": ["Ada", "Bea"], "edges": [{"source": "Ada", "target": "Bea", "direction": "left", "evidence_sentence_id": 1}]}
-            return {"type": "response", "model": request["model"], "output": [{"type": "function_call", "name": "SpatialConstraintGraph", "arguments": json.dumps(graph)}]}
+            return {"type": "response", "status": "completed", "model": request["model"], "output": [{"type": "function_call", "name": "SpatialConstraintGraph", "arguments": json.dumps(graph)}]}
         if "Record every explicitly stated" in str(request["input"]):
-            return {"type": "response", "model": request["model"], "output_text": "1: Ada is to the left of Bea."}
-        return {"type": "response", "model": request["model"], "output_text": '{"answer":"left"}'}
+            return {"type": "response", "status": "completed", "model": request["model"], "output_text": "1: Ada is to the left of Bea."}
+        return {"type": "response", "status": "completed", "model": request["model"], "output_text": '{"answer":"left"}'}
 
 
 class QualificationTests(unittest.TestCase):
-    def test_structured_stage_rejects_function_call_plus_answer_message(self) -> None:
+    def test_task_protocol_rejects_function_call_plus_answer_message(self) -> None:
         current = item()
         graph = {
             "nodes": ["Ada", "Bea"],
@@ -70,7 +71,38 @@ class QualificationTests(unittest.TestCase):
             ],
         }
         with self.assertRaises(CampaignError):
-            _validate_response(response, current, "gpt-5.6-terra", "StructuredT1")
+            _validate_task_protocol(response, current, "StructuredT1")
+
+    def test_mixed_task_protocol_results_pass_capacity_and_are_audited(self) -> None:
+        class MixedProtocolTransport(Transport):
+            def __init__(self) -> None:
+                super().__init__(threading.Barrier(12))
+            def request(self, request: dict[str, object], key: str) -> dict[str, object]:
+                if self.barrier is not None:
+                    self.barrier.wait(timeout=5)
+                if request.get("tools"):
+                    graph = {"nodes": ["Ada", "Bea"], "edges": [{"source": "Ada", "target": "Bea", "direction": "left", "evidence_sentence_id": 1}]}
+                    return {"object": "response", "status": "completed", "model": request["model"], "output": [{"type": "function_call", "name": "SpatialConstraintGraph", "arguments": json.dumps(graph)}]}
+                if "Record every explicitly stated" in str(request["input"]):
+                    return {"object": "response", "status": "completed", "model": request["model"], "output_text": "1: Ada is to the left of Bea."}
+                return {"object": "response", "status": "completed", "model": request["model"], "output_text": "not valid task output"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); current = item(); source = root / "source"; manifest = root / "manifest.json"; source.mkdir()
+            shutil.copyfile(PACKAGE / "data" / "source" / "correct.py", source / "correct.py")
+            source.joinpath("qa4_test.txt").write_text(str(current["raw_example"]), encoding="utf-8")
+            manifest.write_text(json.dumps([current]), encoding="utf-8")
+            frozen = root / "freeze.json"; build_freeze(PACKAGE, frozen, "mixed", "2026-07-26T00:00:00Z")
+            artifact = _run_qualification_unchecked(manifest, root / "qualification.json", MixedProtocolTransport(), candidates=(12,), source_dir=source, endpoint_snapshot="mixed", freeze_path=frozen)
+            self.assertTrue(artifact["ok"])
+            self.assertEqual(artifact["final_failures"], [])
+            self.assertEqual(artifact["task_protocol_failures"], 8)
+            self.assertEqual(artifact["task_protocol_failure_rate"], 8 / 12)
+            audits = [json.loads(path.read_text(encoding="utf-8")) for path in (root / "qualification_requests" / "c12").glob("*.json")]
+            completed = [audit["attempts"][-1] for audit in audits]
+            self.assertTrue(all(attempt["status"] == "complete" and "raw_response" in attempt for attempt in completed))
+            self.assertEqual(sum(not attempt["task_protocol_valid"] for attempt in completed), 8)
+            self.assertTrue(all(isinstance(attempt["task_protocol_error"], str) for attempt in completed if not attempt["task_protocol_valid"]))
+            self.assertTrue(all(attempt["task_protocol_error"] is None for attempt in completed if attempt["task_protocol_valid"]))
 
     def test_cli_help_documents_package_relative_defaults_and_absolute_output(self) -> None:
         result = subprocess.run(
@@ -124,6 +156,8 @@ class QualificationTests(unittest.TestCase):
             attempts = retried[0]["attempts"]
             self.assertEqual([attempt["status"] for attempt in attempts], ["transient", "complete"])
             self.assertEqual({attempt["idempotency_key"] for attempt in attempts}, {retried[0]["idempotency_key"]})
+            self.assertEqual((attempts[0]["task_protocol_valid"], attempts[0]["task_protocol_error"]), (None, None))
+            self.assertEqual((attempts[1]["task_protocol_valid"], attempts[1]["task_protocol_error"]), (True, None))
             self.assertIn("raw_response", attempts[1])
             self.assertNotIn("secret", json.dumps(retried[0]).lower())
             self.assertEqual(retried[0]["item_id"], current["id"])
@@ -188,6 +222,19 @@ class QualificationTests(unittest.TestCase):
                 "model": "gpt-5.6-terra",
                 "output_text": '{"answer":"left"}',
             }, current, "gpt-5.6-terra", "Direct")
+        with self.assertRaises(CampaignError):
+            _validate_response({
+                "object": "response",
+                "status": "completed",
+                "model": "wrong-model",
+                "output_text": '{"answer":"left"}',
+            }, current, "gpt-5.6-terra", "Direct")
+        with self.assertRaisesRegex(CampaignError, "not completed"):
+            _validate_response({
+                "object": "response",
+                "model": "gpt-5.6-terra",
+                "output_text": '{"answer":"left"}',
+            }, current, "gpt-5.6-terra", "Direct")
         class UnknownTransport(Transport):
             def request(self, request: dict[str, object], key: str) -> dict[str, object]:
                 raise TimeoutError("unknown")
@@ -206,6 +253,25 @@ class QualificationTests(unittest.TestCase):
                 )
             artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
             self.assertEqual(artifact["highwater"], 0)
+
+    def test_wrong_model_is_a_final_failure_with_null_task_protocol_audit(self) -> None:
+        class WrongModelTransport(Transport):
+            def request(self, request: dict[str, object], key: str) -> dict[str, object]:
+                return {"object": "response", "status": "completed", "model": "wrong-model"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); current = item(); source = root / "source"; manifest = root / "manifest.json"; source.mkdir()
+            shutil.copyfile(PACKAGE / "data" / "source" / "correct.py", source / "correct.py")
+            source.joinpath("qa4_test.txt").write_text(str(current["raw_example"]), encoding="utf-8")
+            manifest.write_text(json.dumps([current]), encoding="utf-8")
+            frozen = root / "freeze.json"; build_freeze(PACKAGE, frozen, "wrong-model", "2026-07-26T00:00:00Z")
+            artifact_path = root / "qualification.json"
+            with self.assertRaisesRegex(CampaignError, "global transport/envelope/model failure"):
+                _run_qualification_unchecked(manifest, artifact_path, WrongModelTransport(), candidates=(12,), source_dir=source, endpoint_snapshot="wrong-model", freeze_path=frozen)
+            artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+            self.assertEqual(artifact["reason"], "global_final_failure")
+            audit = json.loads(next((root / "qualification_requests" / "c12").glob("*.json")).read_text(encoding="utf-8"))
+            attempt = audit["attempts"][-1]
+            self.assertEqual((attempt["status"], attempt["task_protocol_valid"], attempt["task_protocol_error"]), ("final", None, None))
 
     def test_qualification_validates_frozen_parser_and_writes_binding_artifact(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

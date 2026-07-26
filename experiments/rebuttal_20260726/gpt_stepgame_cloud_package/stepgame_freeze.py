@@ -10,11 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-PROTOCOL_VERSION = "stepgame-frozen-protocol-v1"
+PROTOCOL_VERSION = "stepgame-frozen-protocol-v2"
 MODELS = ("gpt-5.6-terra", "gpt-5.6-luna")
 PLANNED_LADDER = (256, 128, 64)
 STATIC_PATHS = (
-    "FROZEN_PLAN.md", "PROTOCOL.md", "SOURCE.md", "README.md", "requirements-live.txt",
+    "FROZEN_PLAN.md", "PRELIVE_AMENDMENT.md", "PROTOCOL.md", "SOURCE.md", "README.md", "requirements-live.txt",
     "data/manifests/stepgame_dev.json", "data/manifests/stepgame_test.json",
     "data/manifests/stepgame_gold_gate.json", "data/manifests/stepgame_provenance.json",
     "data/source/data.zip", "data/source/correct.py", "data/source/README_Fangjun-etal_2024.txt",
@@ -83,7 +83,11 @@ def _thresholds() -> dict[str, object]:
     return {
         "gold_solver": {"development_accuracy": 1.0, "test_accuracy": 1.0},
         "cross_model": {"mcnemar_p_lt": 0.025, "bootstrap_confidence": 0.975, "interval_lower_gt": 0.0},
-        "qualification": {"retry_rate_lte": 0.15, "required_zero_counts": ["transport", "http", "protocol", "schema", "unknown"]},
+        "qualification": {
+            "retry_rate_lte": 0.15,
+            "required_zero_counts": ["transport", "http", "model_identity", "completion", "unknown"],
+            "task_protocol_failures_gate_capacity": False,
+        },
     }
 
 

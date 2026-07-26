@@ -3,6 +3,8 @@
 全量调用前必须按顺序执行 freeze、qualification、campaign、statistics。campaign 固定使用
 `gpt-5.6-terra` 与 `gpt-5.6-luna`，通过 `ResponsesTransport.from_environment()` 读取
 `LLM_PROXY_BASE_URL`、`LLM_PROXY_API_KEY` 与 `STEPGAME_ENDPOINT_SNAPSHOT`；密钥不会写入审计文件。
+v2 qualification 只决定平台容量；每个 task parser failure 仍逐请求审计，但不会阻止全量，
+并在全量结果中按冻结协议计为错误。v1 预检失败及变更理由见 `PRELIVE_AMENDMENT.md`。
 
 ```sh
 python stepgame_freeze.py \
