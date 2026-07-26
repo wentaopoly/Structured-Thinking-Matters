@@ -242,11 +242,16 @@ UAT seed-52 replication 仍在 1 × A100 80GB、TP=1、eager mode 下运行。�
 
 Nextron 两张 RTX 6000 Ada 在 seed-42 完成并释放后，已接管独立 seed-62
 replication。该任务冻结相同 128 IDs、dataset/oracle hash、模型 revision 和
-seed-42 使用的 TP=2 协议；2026-07-26 16:49 Europe/Paris 启动，controller
-持续写入 heartbeat，最终 tar 仍为 0 bytes 是“远端运行中、尚未开始终态传输”
-的预期状态。collector 只有在 runner exit code=0、终态 archive 可安全解包且
-同一 validator 通过后才发布结果。该任务与 TP=1 H100 full-seed campaign
-不共享 logical key，也不构成重复计算。
+seed-42 使用的 TP=2 协议；2026-07-26 16:49 Europe/Paris 启动。17:18 的
+只读审计发现原 SSH controller 的 TCP 已关闭，但 runner 已 reparent 到 PID 1
+并继续健康运行：两张卡均为 100% utilization、44,440/49,140 MiB，runner
+命令和增长中的日志均存在。为避免重启或重复计算，另启只读 salvage supervisor
+等待同一 PID 自然结束，再把终态 artifacts、runner log 和显式 transport
+manifest 传到独立 tar。正常路径仍要求 runner exit code=0；若最终只能走
+salvage 路径，则必须披露直接退出码不可得，并且只有在 exact frozen IDs/hash、
+四个终态文件和同一独立 validator 全部通过时才可保留，不能称为
+direct-exit-validated。该任务与 TP=1 H100 full-seed campaign 不共享 logical
+key，也不构成重复计算。
 
 执行与验证路径：
 
@@ -425,8 +430,8 @@ paired item-level 复算：
 - Qwen3.5-27B revision、数据 hash、runtime 与解码设置全部冻结；
 - 每个 method/seed 使用完全相同的四-shard 硬件映射；
 - 每样本原子 checkpoint，300 秒周期 S3 sync，并要求成功的 final sync；
-- 2026-07-26 16:57 Europe/Paris 的可审计状态为
-  7 `SUCCEEDED`、4 `RUNNING`、13 resource-pending、0 authoritative
+- 2026-07-26 18:13 Europe/Paris 的可审计状态为
+  10 `SUCCEEDED`、4 `RUNNING`、10 resource-pending、0 authoritative
   inference failure。
 - 当前四个 H100 lane 分布为 BLCR 1、Petko 1、UAT 2；另有 UAT A100 1
   张运行独立 gold seed-52。Nextron 的 gold seed-42 n=128 已完成并通过
@@ -441,7 +446,7 @@ paired item-level 复算：
   队列。它不增加当前物理 GPU 数，但会在 seed-42 配对任务结束后维持两条
   已知 H100 lane 连续运行；旧 ID 已从 24-key authoritative map 排除。
 
-当前七个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
+当前十个完成 shard 均已本地解码、逐行比对 frozen CSV 并校验最终 S3：
 
 | Method | Seed | Shard | n | Accuracy | YES P | YES R | YES F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -452,6 +457,9 @@ paired item-level 复算：
 | baseline | 42 | 02 | 291 | 92.10% | 82.50% | 67.35% | 74.16% |
 | structured | 42 | 02 | 291 | 94.85% | 84.00% | 85.71% | 84.85% |
 | structured | 42 | 03 | 291 | 96.56% | 87.50% | 82.35% | 84.85% |
+| baseline | 62 | 03 | 291 | 94.50% | 82.14% | 67.65% | 74.19% |
+| baseline | 52 | 01 | 290 | 94.14% | 88.10% | 75.51% | 81.32% |
+| baseline | 52 | 02 | 291 | 93.81% | 87.80% | 73.47% | 80.00% |
 
 这些数字目前只能证明执行链和数据完整性，不能用于 method 间 paired gain：
 structured seed 62 与 baseline seed 42 不是配对比较，seed-42 baseline 仍缺
@@ -461,7 +469,7 @@ shard 03，structured seed-42 仍缺 shard 00。seed-42 shard-01/02 虽已形成
 shard 都完成并按原始 1,162 ID 确定性聚合后，才可加入 rebuttal 的
 full-split seed 结论。
 
-自动聚合器当前报告 17 个缺失 shard key、0 个 invalid key、0 个 validation
+自动聚合器当前报告 14 个缺失 shard key、0 个 invalid key、0 个 validation
 error，且 `outcome_evidence=false`。它只有在六个 method/seed arm 均精确覆盖
 1,162 个冻结 ID 后才会计算 matched seed 与 three-seed 结果，因此运行中的
 partial shard 不会被误用为 rebuttal outcome。
@@ -479,6 +487,9 @@ partial shard 不会被误用为 rebuttal outcome。
 - [`fifth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1350Z.json)
 - [`sixth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1406Z.json)
 - [`seventh-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1458Z.json)
+- [`eighth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1541Z.json)
+- [`ninth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1608Z.json)
+- [`tenth-shard incremental validation manifest`](../rebuttal_20260726/full_seed_matched/collected/validation_manifest_20260726T1611Z.json)
 
 ## 6. Gemma / GPT inference-setting mismatch
 

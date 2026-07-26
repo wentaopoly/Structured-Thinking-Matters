@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 16:58 Europe/Paris.
+Last updated: 2026-07-26 18:13 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -17,12 +17,11 @@ Last updated: 2026-07-26 16:58 Europe/Paris.
   three-GPU placement group and produced no samples. At 10:43, after a new
   Petko H100 was proven available, all 12 exact UAT IDs received stop
   requests and were superseded as a balanced block.
-- Petko H100 state: one NVIDIA H100 80GB worker is active. The first
-  shard-01 seed-42 baseline job completed all 290 records and passed local
-  reconstruction and final S3 checks. The shard-01 seed-42 structured job
-  immediately acquired the released GPU and is running; the remaining ten
-  logical jobs are staged while the other requested workers wait for
-  physical GPUs.
+- Petko H100 state: one NVIDIA H100 80GB worker is active. Shard-01
+  seed-42 baseline/structured and seed-52 baseline have completed and passed
+  local reconstruction and final S3 checks. Seed-52 structured is running;
+  the seed-62 baseline/structured pair remains pending while the other
+  requested workers wait for physical GPUs.
 - The six shard-03 A100 jobs were stopped while still pending on BLCR and
   migrated to UAT as a balanced block.
 - The UAT A100 block was subsequently superseded as a balanced block after
@@ -31,9 +30,9 @@ Last updated: 2026-07-26 16:58 Europe/Paris.
   that had started are non-authoritative and excluded from aggregation.
 - Authoritative shard-03 H100 state on BLCR: 6/6 accepted under campaign
   `qwen35-attested-fullid-fc05daec-20260726-v5c-blcr-h100-shard03`;
-  the seed-42 structured job immediately acquired the H100 released by the
-  completed shard-00 job, passed runtime and S3 restore gates, and began
-  inference; five jobs remain pending.
+  seed-42 structured and seed-62 baseline have completed and passed the
+  strict gates; the other four remain pending behind the currently running
+  BLCR shard-00 successor.
 - At 14:00 two newly released UAT H100s passed the physical-idle, compiler,
   runtime, immutable-model, frozen-data, and empty-S3-prefix gates. The exact
   still-pending Petko seed-42 shard-02 baseline/structured pair received
@@ -41,7 +40,7 @@ Last updated: 2026-07-26 16:58 Europe/Paris.
   are `raysubmit_syp6HBdE9n6Jz3LG` (baseline) and
   `raysubmit_qmijcw6vv3A6X6XK` (structured); both are running and the
   superseded Petko IDs are excluded from the authoritative 24-key map.
-- Composite logical state: 24 unique shard jobs; 7 succeeded, 4 running, 13
+- Composite logical state: 24 unique shard jobs; 10 succeeded, 4 running, 10
   waiting or pending, 0 inference failures in the authoritative attempts.
 - At the 15:00 progress check, the latest visible logs place the BLCR
   shard-03 seed-42 structured job in Turn 2 batch 161–176/291 and the Petko
@@ -82,6 +81,28 @@ Last updated: 2026-07-26 16:58 Europe/Paris.
   its paired baseline seed-52 shard-02 job is already running on the other
   UAT H100. The authoritative matrix therefore remains balanced and
   contains no duplicated logical key.
+- At 17:36, BLCR baseline seed-62 shard-03 completed all 291 records,
+  exited zero, and passed the frozen-input rowwise reconstruction,
+  binary-answer, recomputed-metric, immutable-model and final
+  `success_final` S3 checks. Its cumulative validation manifest is
+  `collected/validation_manifest_20260726T1541Z.json`. The released BLCR
+  H100 immediately admitted structured seed-52 shard-00
+  (`raysubmit_sWRGVKzbmd7ZVAfR`); its locked runtime gate passed, its
+  distinct S3 prefix restored zero files, and inference began without
+  duplicating an existing logical key.
+- At 17:52, Petko baseline seed-52 shard-01 completed all 290 records,
+  exited zero, and passed rowwise frozen-input reconstruction, binary-answer,
+  recomputed-metric, immutable-model and final `success_final` S3 checks.
+  The released H100 immediately admitted the matched structured seed-52
+  shard-01 job (`raysubmit_frHdBq6wFJCxTAcQ`), whose runtime and empty
+  restore gates passed.
+- At 18:09, UAT baseline seed-52 shard-02 completed all 291 records and
+  passed the same strict gates. Its cumulative validation manifest is
+  `collected/validation_manifest_20260726T1611Z.json`. The released H100
+  admitted structured seed-62 shard-02
+  (`raysubmit_ueQuJK5pTbq1x1fb`); Torch 2.10.0+cu128, vLLM 0.19.1 and
+  Transformers 5.8.0 matched the runtime lock, and its distinct S3 prefix
+  restored zero prior files.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.
@@ -213,27 +234,30 @@ to connect through the local port forward because sandbox networking was not
 authorized. It received no Ray submission ID, started no remote process, and
 produced no output. The distinct `v4b-petko-h100` campaign is authoritative.
 
-## Resource saturation check at 16:58 Europe/Paris
+## Resource saturation check at 18:13 Europe/Paris
 
-- UAT Ray reports 4/4 GPUs allocated. Two H100s run the matched seed-52
-  shard-02 baseline/structured pair, one A100 runs the independent seed-52
-  gold-CPDAG decomposition, and one A100 remains logically owned by an
-  external placement group that we are not authorized to interrupt. All six
-  superseded full-seed A100 jobs are verified `STOPPED`.
+- UAT Ray reports 3/4 GPUs allocated. Two H100s run the matched seed-52
+  shard-02 structured job and the structured seed-62 successor; the
+  baseline seed-52 shard-02 job is now validated complete. One A100 runs the
+  independent seed-52 gold-CPDAG decomposition. Direct `nvidia-smi`
+  inspection confirms the second A100 is physically idle. It is not mixed
+  into the frozen H100 full-seed matrix because doing so would create a
+  hardware confound; all six superseded full-seed A100 jobs remain excluded.
 - BLCR Ray reports 4/4 GPUs allocated. One H100 is running our shard-03
   replacement campaign; a detached external placement group logically owns
   the other three GPUs. Their low instantaneous `nvidia-smi` utilization
-  does not make them schedulable. Four shard-00 and five shard-03 H100 jobs
-  remain queued and will be admitted automatically when a logical GPU is
-  released.
+  does not make them schedulable. Seven canonical H100 jobs remain queued
+  and will be admitted automatically when a logical GPU is released.
 - Nextron's completed seed-42 gold run released both RTX 6000 Ada GPUs.
   They were immediately reassigned together, without overlapping any
   full-seed logical key, to the fixed n=128 gold seed-62 replication
-  (TP=2). The controller heartbeat is current and its terminal tar remains
-  zero bytes until the remote runner exits, as designed.
-- Petko has one newly admitted H100 running the shard-01/02 replacement
-  campaign. Three additional worker pods, representing seven GPUs, are
-  continuously pending for physical capacity.
+  (TP=2). The original controller transport closed, but the same runner
+  remained healthy after reparenting to PID 1. A read-only salvage
+  supervisor now waits for terminal artifacts; no result is publishable
+  until the strict provenance and independent-validation gates pass.
+- Petko has one H100 running structured seed-52 shard-01. Three additional
+  worker pods, representing seven GPUs, are continuously pending for
+  physical capacity.
 
 At this checkpoint our experiments occupy seven GPUs: four H100s for the
 full-seed campaign, one A100 for gold seed 52, and two RTX 6000 Ada GPUs for
@@ -278,7 +302,7 @@ compared with the paper's full-dataset headline number until the other three
 shards for the same method and seed have completed and been deterministically
 aggregated.
 
-Six additional completed shards passed the same checks:
+Nine additional completed shards passed the same checks:
 
 - structured, seed 62, shard 00 (290 records): accuracy 0.972414,
   macro F1 0.950885, YES precision 0.900000, YES recall 0.937500,
@@ -298,6 +322,15 @@ Six additional completed shards passed the same checks:
 - structured, seed 42, shard 02 (291 records): accuracy 0.948454,
   macro F1 0.908714, YES precision 0.840000, YES recall 0.857143,
   YES F1 0.848485, confusion matrix `[[234, 8], [7, 42]]`.
+- baseline, seed 62, shard 03 (291 records): accuracy 0.945017,
+  macro F1 0.855583, YES precision 0.821429, YES recall 0.676471,
+  YES F1 0.741935, confusion matrix `[[252, 5], [11, 23]]`.
+- baseline, seed 52, shard 01 (290 records): accuracy 0.941379,
+  macro F1 0.889211, YES precision 0.880952, YES recall 0.755102,
+  YES F1 0.813187, confusion matrix `[[236, 5], [12, 37]]`.
+- baseline, seed 52, shard 02 (291 records): accuracy 0.938144,
+  macro F1 0.881707, YES precision 0.878049, YES recall 0.734694,
+  YES F1 0.800000, confusion matrix `[[237, 5], [13, 36]]`.
 
 For every completed shard, the compact payload contains the exact expected
 number of binary predictions, its labels and `num_variables` vectors match
@@ -326,14 +359,14 @@ evidence.
 
 The live machine-readable status is
 `collected/live_collection_status.json`. Independent live passes report
-7 valid, 0 invalid, 0 unreachable, and 17 pending/running jobs. Valid
+8 valid, 0 invalid, 0 unreachable, and 16 pending/running jobs. Valid
 canonical logs are locally revalidated on later passes, so the dashboard
 receives only lightweight status GETs unless a cache is absent or invalid.
 The collector and independent offline aggregator have 13 focused passing
 tests, including invalid-fetch non-overwrite, valid-cache no-redownload,
 duplicate-key rejection, exact 1,162-row reconstruction, and a hard gate that
 keeps `outcome_evidence=false` until all six four-shard arms are complete.
-The current aggregate status has zero validation errors, 17 missing shard
+The current aggregate status has zero validation errors, 16 missing shard
 keys, and no complete arm:
 `collected/full_seed_aggregate_status.json`.
 
@@ -344,7 +377,7 @@ full-seed shard now has an H100 lane, and the A100 performs a distinct
 reviewer-requested decomposition. Completed shard wall times range from
 roughly 2.0 to 3.2 hours, with structured decoding typically slower. With
 the current four H100 lanes retained, the conservative remaining full-seed
-bound at 16:58 is approximately 11–16 hours. This remains capacity-bound:
+bound at 17:43 is approximately 10–14 hours. This remains capacity-bound:
 additional admitted Petko workers or released BLCR logical GPUs shorten the
 makespan because all remaining work is already queued and non-duplicated.
 

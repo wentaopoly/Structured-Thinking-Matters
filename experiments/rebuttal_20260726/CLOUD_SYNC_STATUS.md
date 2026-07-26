@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 17:00 Europe/Paris.
+Snapshot time: 2026-07-26 18:13 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -27,13 +27,22 @@ still pending.
 - the seventh validated full-seed shard, structured seed-42 shard-02, with
   291 rowwise predictions, strict final-S3 validation, and a hash-linked
   incremental manifest;
+- the eighth validated full-seed shard, baseline seed-62 shard-03, with
+  291 rowwise predictions, strict final-S3 validation, and a hash-linked
+  incremental manifest;
+- the ninth validated full-seed shard, baseline seed-52 shard-01, with
+  290 rowwise predictions, strict final-S3 validation, and a hash-linked
+  incremental manifest;
+- the tenth validated full-seed shard, baseline seed-52 shard-02, with
+  291 rowwise predictions, strict final-S3 validation, and a hash-linked
+  incremental manifest;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
-- the running Nextron seed-62 n=128 launch contract and fail-closed terminal
-  archive collector;
+- the running Nextron seed-62 n=128 launch contract, transport-salvage
+  provenance, and fail-closed terminal archive collector;
 - the complete full-1,162 symbolic query-level generated-graph/Turn-2
   decomposition, provenance audit, row-level output, script, and tests;
-- all seven currently validated full-seed shard payloads;
+- all ten currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
@@ -43,9 +52,10 @@ still pending.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 7 validated
-shards, 4 running jobs, 13 pending jobs, 0 invalid jobs, and no complete
-method/seed arm. Therefore its aggregate `outcome_evidence=false`. The
+At snapshot time, the authoritative 24-job full-seed matrix has 10 validated
+shards, 4 running jobs, 10 pending jobs, 0 invalid jobs, 14 missing shard
+keys, and no complete method/seed arm. Therefore its aggregate
+`outcome_evidence=false`. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 and Nextron seed-62 replications remain running
 and will be added only after the same declared validator passes. Current

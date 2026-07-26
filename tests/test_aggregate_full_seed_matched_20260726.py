@@ -102,6 +102,25 @@ class AggregateFullSeedTests(unittest.TestCase):
         for name, payload in (("compact_predictions.json", compact), ("status.json", status), ("final_evaluation.json", final), ("summary.json", summary)):
             (job_dir / name).write_text(json.dumps(payload))
 
+    def test_production_job_map_uses_authoritative_uat_seed52_62_successors(self):
+        expected = {
+            "raysubmit_bHk66ULZRw14wUDj": ("baseline_enhanced", 52),
+            "raysubmit_bah67x46QGw1gRYA": ("structured_enhanced", 52),
+            "raysubmit_brip1ACFQZ3F9vjD": ("baseline_enhanced", 62),
+            "raysubmit_ueQuJK5pTbq1x1fb": ("structured_enhanced", 62),
+        }
+        for job_id, (method, seed) in expected.items():
+            spec = self.old["JOBS"][job_id]
+            self.assertEqual(spec["cluster"], "uat")
+            self.assertEqual(spec["shard"], 2)
+            self.assertEqual(spec["method"], method)
+            self.assertEqual(spec["seed"], seed)
+            self.assertEqual(
+                spec["campaign"],
+                "qwen35-attested-fullid-fc05daec-20260726-v7-uat-h100-reclaim-s02s5262",
+            )
+        self.assertEqual(len(self.old["JOBS"]), 24)
+
     def _live(self, job_ids, overrides=None):
         overrides = overrides or {}
         records = []

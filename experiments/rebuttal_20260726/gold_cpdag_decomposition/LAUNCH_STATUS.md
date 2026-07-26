@@ -1,6 +1,6 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 16:58 Europe/Paris.
+Last updated: 2026-07-26 17:43 Europe/Paris.
 
 ## Reviewer concern addressed
 
@@ -115,15 +115,15 @@ Nextron seed-42 run.
   the predeclared 16-record smoke
 - Runtime: Python 3.11, vLLM 0.19.1, Transformers 5.8.0, BF16,
   `enforce_eager=True`, GPU-memory utilization 0.80
-- Status at 15:00: `RUNNING`; the locked Qwen3.5-27B revision and all 11
+- Status at 17:43: `RUNNING`; the locked Qwen3.5-27B revision and all 11
   weight shards loaded successfully; engine initialization completed with
   50.22 GiB model memory and 11.69 GiB KV cache. The complete 16-record
   smoke produced `smoke_records.json` and froze the 128-record tier before
   answer metrics were inspected; the full-tier stage is now processing
   additional 4-record batches. No fatal error is present in the live runner
   log
-- Physical observation: approximately 69.2 GiB allocated and 39% GPU
-  utilization at the latest sample
+- Physical observation: approximately 69.6 GiB allocated and 33–39% GPU
+  utilization at recent samples
 - Durability: strict S3 preflight succeeded; periodic and final S3 syncs are
   required by the runner before completion is accepted
 - Local launch manifest:
@@ -143,8 +143,12 @@ The measured smoke elapsed time, including model load and all smoke arms, is
 deliberately conservative 111,393-second bound for the n=128 tier. That
 bound is much wider than the earlier 14–22 hour provisional range because
 several 16,384-token generations are unusually long. It is an upper planning
-bound rather than a completion prediction; the live run is kept because
-stopping it would discard non-checkpointed full-tier computation.
+  bound rather than a completion prediction; the live run is kept because
+  stopping it would discard non-checkpointed full-tier computation. The
+  same 16-record smoke took 2,542.90 seconds on the validated Nextron TP=2
+  run versus 9,207.76 seconds on this TP=1 eager A100 run, so the observed
+  3.62× ratio is a combined hardware/parallelism/runtime effect rather than
+  a pure A100-versus-RTX hardware comparison.
 
 ## Independent Nextron seed-62 replication
 
@@ -158,32 +162,47 @@ were reassigned to a third frozen n=128 decomposition:
 - launched at 2026-07-26 16:49 Europe/Paris;
 - both GPUs passed the start gate with the model engine present and about
   26.1 GiB allocated on each card;
-- controller heartbeats are current. The local tar intentionally remains
-  zero bytes until the remote runner exits and begins its one-shot terminal
-  transfer.
+- at 17:18, a second read-only SSH check found the original controller TCP
+  closed and its last heartbeat at 17:03. The Python runner itself survived,
+  had been reparented to PID 1, and was still healthy: both GPUs were at
+  100% utilization with 44,440/49,140 MiB used, the exact runner PID and
+  command remained present, and the runner log continued to grow;
+- because the original parent shell can no longer supply a directly observed
+  exit status or final tar, a separate read-only salvage supervisor now
+  waits for the existing PID to end naturally. It neither signals nor
+  restarts the runner. It will stream the required terminal artifacts,
+  runner log, and an explicit transport-salvage manifest to a distinct tar.
 
 The launch contract is
 `nextron_seed62_tp2_n128.launch.json`. This run is not mixed into the TP=1
 H100 full-seed matrix and does not repeat any of its 24 logical shard keys.
-It remains execution evidence only until runner exit code 0, safe archive
-extraction, exact-ID/hash checks and the independent n=128 validator all
-pass.
+It remains execution evidence while running. The preferred primary path
+still requires runner exit code 0. If only the salvage path completes, the
+result can be retained only with explicit
+`direct_runner_exit_status_available=false` provenance, safe archive
+extraction, all four terminal artifacts, exact-ID/hash checks, and a clean
+independent n=128 validator. Such a result must not be described as
+direct-exit-validated.
 
 ## Automatic result collection and validation
 
 A 60-second read-only collector is active for all three n=128 replications:
 
 - collector: `scripts/watch_gold_cpdag_runs_20260726.py`
-- focused tests: `tests/test_watch_gold_cpdag_runs_20260726.py` (11 tests)
+- focused tests: `tests/test_watch_gold_cpdag_runs_20260726.py` (16 tests)
 - live state:
   `collected/live_gold_collection_status.json`
 - canonical destinations:
   `collected/nextron_seed42/`, `collected/uat_a100_seed52/`, and
   `collected/nextron_seed62/`
 
-The Nextron collectors do not extract a zero-byte or partial final tar; the
-seed-62 path additionally requires root `runner_exit_code.txt == 0` and a
-terminal runner log before validation. The UAT path performs only a fixed Ray
+The Nextron collectors do not extract a zero-byte or partial final tar. The
+normal seed-62 path requires root `runner_exit_code.txt == 0` and a terminal
+runner log before validation. Its separate transport-salvage fallback is
+fail-closed on an exact observer manifest, required terminal artifacts,
+runner log, frozen seed/TP/ID/hash contract, and the same independent
+validator; its returned state preserves that the direct exit status is
+unavailable. The UAT path performs only a fixed Ray
 HTTP GET while the job is active and cannot submit, stop, or restart work.
 Only after Ray reports `SUCCEEDED` with exit code zero may it stream a
 read-only tar from the fixed output directory. All sources reject absolute

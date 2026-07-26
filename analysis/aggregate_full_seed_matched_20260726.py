@@ -54,21 +54,25 @@ _RAW_JOBS = (
     ("petko", 1, 62, "structured_enhanced", "raysubmit_MumCux2uXSmLP8TT"),
     ("uat", 2, 42, "baseline_enhanced", "raysubmit_syp6HBdE9n6Jz3LG"),
     ("uat", 2, 42, "structured_enhanced", "raysubmit_qmijcw6vv3A6X6XK"),
-    ("petko", 2, 52, "baseline_enhanced", "raysubmit_6hwtVTawAchxg9m4"),
-    ("petko", 2, 52, "structured_enhanced", "raysubmit_dJueXmdw4UGBUHTD"),
-    ("petko", 2, 62, "baseline_enhanced", "raysubmit_vqNmd7TMdnuZu9Qr"),
-    ("petko", 2, 62, "structured_enhanced", "raysubmit_LJpCv3ZcRQbRnY69"),
+    ("uat", 2, 52, "baseline_enhanced", "raysubmit_bHk66ULZRw14wUDj"),
+    ("uat", 2, 52, "structured_enhanced", "raysubmit_bah67x46QGw1gRYA"),
+    ("uat", 2, 62, "baseline_enhanced", "raysubmit_brip1ACFQZ3F9vjD"),
+    ("uat", 2, 62, "structured_enhanced", "raysubmit_ueQuJK5pTbq1x1fb"),
 )
-def _campaign_for(cluster: str, shard: int) -> str:
+def _campaign_for(cluster: str, shard: int, seed: int) -> str:
     if cluster == "blcr" and shard == 0:
         return "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head"
     if cluster == "blcr" and shard == 3:
         return "qwen35-attested-fullid-fc05daec-20260726-v5c-blcr-h100-shard03"
     if cluster == "petko":
         return "qwen35-attested-fullid-fc05daec-20260726-v4b-petko-h100"
-    if cluster == "uat" and shard == 2:
+    if cluster == "uat" and shard == 2 and seed == 42:
         return "qwen35-attested-fullid-fc05daec-20260726-v6-uat-h100-reclaim-s02s42"
-    raise ValueError(f"no authoritative campaign for cluster={cluster!r}, shard={shard}")
+    if cluster == "uat" and shard == 2 and seed in (52, 62):
+        return "qwen35-attested-fullid-fc05daec-20260726-v7-uat-h100-reclaim-s02s5262"
+    raise ValueError(
+        f"no authoritative campaign for cluster={cluster!r}, shard={shard}, seed={seed}"
+    )
 
 
 JOBS = {
@@ -77,7 +81,7 @@ JOBS = {
         "shard": row[1],
         "seed": row[2],
         "method": row[3],
-        "campaign": _campaign_for(row[0], row[1]),
+        "campaign": _campaign_for(row[0], row[1], row[2]),
     }
     for row in _RAW_JOBS
 }

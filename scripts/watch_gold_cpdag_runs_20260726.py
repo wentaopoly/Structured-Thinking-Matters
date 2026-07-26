@@ -33,6 +33,8 @@ STATUS_PATH = COLLECTED / "live_gold_collection_status.json"
 NEXTRON_TAR = Path("/private/tmp/nextron_gold_cpdag_decomposition_tp2_20260726T0625Z.tar")
 NEXTRON_SEED62_TAR = Path("/private/tmp/nextron_gold_cpdag_decomposition_seed62_tp2_20260726.tar")
 NEXTRON_SEED62_CONTROLLER_LOG = Path("/private/tmp/nextron_gold_cpdag_decomposition_seed62_tp2_20260726.controller.log")
+NEXTRON_SEED62_RESCUE_TAR = Path("/private/tmp/nextron_gold_cpdag_decomposition_seed62_tp2_20260726.rescue.tar")
+NEXTRON_SEED62_RESCUE_LOG = Path("/private/tmp/nextron_gold_cpdag_decomposition_seed62_tp2_20260726.rescue.controller.log")
 UAT_DASHBOARD = "http://127.0.0.1:18265"
 UAT_JOB_ID = "raysubmit_GoldA100S52V3"
 UAT_KUBECONFIG = "/Users/wentsun/Downloads/nmlp-uat.yaml"
@@ -49,6 +51,16 @@ NEXTRON_SEED62_CONTRACT = {
     "oracle_sha256": "970fe2d254a71c727280989cd01b8697db43239c9e2e56a188fd25203f80319e",
     "model_revision": "fc05daec18b0a78c049392ed2e771dde82bdf654",
 }
+NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST = {
+    "schema_version": 1,
+    "kind": "orphaned_runner_transport_salvage",
+    "runner_pid": 3852944,
+    "runner_initial_parent_pid": 1,
+    "direct_runner_exit_status_available": False,
+    "direct_runner_exit_status_reason": "original_ssh_controller_transport_closed_after_runner_reparented_to_pid1",
+    "runner_was_not_signaled_or_restarted": True,
+}
+NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST_NAME = "transport_salvage_manifest.json"
 
 
 class IncompleteNextronSeed62Archive(ValueError):
@@ -264,6 +276,39 @@ def _nextron_seed62_runner_exit(extracted: Path) -> int:
     return code
 
 
+def _nextron_seed62_transport_salvage_manifest(extracted: Path) -> dict[str, Any]:
+    """Require the fixed, non-forgeable-in-context rescue provenance record."""
+    manifest_path = extracted / NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST_NAME
+    if not manifest_path.is_file():
+        raise ValueError("nextron_seed62_transport_salvage_manifest_missing")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"nextron_seed62_transport_salvage_manifest_unreadable:{exc}") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError("nextron_seed62_transport_salvage_manifest_not_object")
+    for key, expected in NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST.items():
+        if manifest.get(key) != expected or type(manifest.get(key)) is not type(expected):
+            raise ValueError(f"nextron_seed62_transport_salvage_manifest_{key}")
+    if manifest.get("terminal_artifacts_required_before_stream") != list(ARTIFACTS):
+        raise ValueError("nextron_seed62_transport_salvage_manifest_terminal_artifacts")
+    return manifest
+
+
+def _find_nextron_seed62_transport_salvage_run_dir(extracted: Path) -> Path:
+    """Accept only the documented ``output/<run_dir>`` rescue layout."""
+    output = extracted / "output"
+    if not output.is_dir():
+        raise ValueError("nextron_seed62_transport_salvage_output_missing")
+    candidates = [
+        directory for directory in output.iterdir()
+        if directory.is_dir() and all((directory / name).is_file() for name in ARTIFACTS)
+    ]
+    if len(candidates) != 1:
+        raise ValueError(f"nextron_seed62_transport_salvage_expected_exactly_one_run_directory:{len(candidates)}")
+    return candidates[0]
+
+
 def _publish_nextron_seed62_candidate(candidate: Path, canonical: Path) -> tuple[str, dict[str, Any]]:
     report = dict(_validate(candidate))
     contract_errors = _nextron_seed62_contract_errors(candidate)
@@ -294,6 +339,30 @@ def _collect_nextron_seed62_archive(archive: tarfile.TarFile, canonical: Path) -
         return _publish_nextron_seed62_candidate(candidate, canonical)
 
 
+def _collect_nextron_seed62_transport_salvage_archive(
+    archive: tarfile.TarFile, canonical: Path
+) -> tuple[str, dict[str, Any]]:
+    """Validate and publish an orphaned-runner rescue archive without exit code."""
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".incoming-", dir=canonical.parent) as temporary:
+        extracted = Path(temporary) / "extract"
+        extract_tar_safely(archive, extracted)
+        _nextron_seed62_transport_salvage_manifest(extracted)
+        runner_log = extracted / "runner.log"
+        if not runner_log.is_file():
+            raise ValueError("nextron_seed62_transport_salvage_runner_log_missing")
+        run_dir = _find_nextron_seed62_transport_salvage_run_dir(extracted)
+        candidate = Path(temporary) / "candidate"
+        shutil.move(str(run_dir), candidate)
+        # Retain the exceptional provenance alongside the validated artifacts.
+        shutil.copy2(runner_log, candidate / "runner.log")
+        shutil.copy2(
+            extracted / NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST_NAME,
+            candidate / NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST_NAME,
+        )
+        return _publish_nextron_seed62_candidate(candidate, canonical)
+
+
 def collect_nextron(tar_path: Path = NEXTRON_TAR, canonical: Path | None = None) -> dict[str, Any]:
     canonical = canonical or COLLECTED / "nextron_seed42"
     cached, report = _canonical_cache(canonical)
@@ -310,15 +379,52 @@ def collect_nextron(tar_path: Path = NEXTRON_TAR, canonical: Path | None = None)
         return {"state": "invalid", "source": "nextron_tar", "error": str(exc), "artifact_hashes": {}}
 
 
-def _nextron_seed62_stream_state(reason: str, tar_path: Path) -> dict[str, Any]:
+def _nextron_seed62_stream_state(
+    reason: str, tar_path: Path, *, rescue: bool = False
+) -> dict[str, Any]:
     """Distinguish an unstarted stream from a controller still producing one."""
-    running = NEXTRON_SEED62_CONTROLLER_LOG.is_file() and NEXTRON_SEED62_CONTROLLER_LOG.stat().st_size > 0
+    log_path = NEXTRON_SEED62_RESCUE_LOG if rescue else NEXTRON_SEED62_CONTROLLER_LOG
+    running = log_path.is_file() and log_path.stat().st_size > 0
     return {
         "state": "running" if running else "pending",
         "reason": reason,
         "tar": str(tar_path),
         "artifact_hashes": {},
     }
+
+
+def _collect_nextron_seed62_transport_salvage(
+    rescue_tar_path: Path, canonical: Path, primary_reason: str
+) -> dict[str, Any]:
+    """Fallback only after the direct-exit archive is absent or still empty."""
+    if not rescue_tar_path.exists():
+        return _nextron_seed62_stream_state(
+            f"transport_salvage_{primary_reason}_rescue_tar_absent", rescue_tar_path, rescue=True
+        )
+    if rescue_tar_path.stat().st_size == 0:
+        return _nextron_seed62_stream_state(
+            f"transport_salvage_{primary_reason}_rescue_tar_zero_bytes", rescue_tar_path, rescue=True
+        )
+    try:
+        with tarfile.open(rescue_tar_path, mode="r:*") as archive:
+            state, checked = _collect_nextron_seed62_transport_salvage_archive(archive, canonical)
+        return {
+            "state": state,
+            "source": "nextron_seed62_transport_salvage_tar",
+            "direct_runner_exit_status_available": False,
+            "artifact_hashes": _report_artifact_hashes(checked),
+            "validation_errors": checked.get("validation_errors", []),
+        }
+    except tarfile.TarError as exc:
+        return {
+            "state": "invalid", "source": "nextron_seed62_transport_salvage_tar",
+            "direct_runner_exit_status_available": False, "error": str(exc), "artifact_hashes": {},
+        }
+    except (OSError, ValueError) as exc:
+        return {
+            "state": "invalid", "source": "nextron_seed62_transport_salvage_tar",
+            "direct_runner_exit_status_available": False, "error": str(exc), "artifact_hashes": {},
+        }
 
 
 def collect_nextron_seed62(
@@ -331,11 +437,32 @@ def collect_nextron_seed62(
     if cached:
         contract_errors = _nextron_seed62_contract_errors(canonical)
         if not contract_errors:
+            salvage_manifest = canonical / NEXTRON_SEED62_TRANSPORT_SALVAGE_MANIFEST_NAME
+            if salvage_manifest.exists():
+                try:
+                    _nextron_seed62_transport_salvage_manifest(canonical)
+                except ValueError as exc:
+                    # Do not relabel a malformed retained rescue record as a
+                    # direct-exit cache hit.  Preserve it for audit instead.
+                    return {
+                        "state": "invalid",
+                        "source": "cache_transport_salvage_direct_exit_status_unavailable",
+                        "direct_runner_exit_status_available": False,
+                        "error": str(exc),
+                        "artifact_hashes": {},
+                    }
+                else:
+                    return {
+                        "state": "valid",
+                        "source": "cache_transport_salvage_direct_exit_status_unavailable",
+                        "direct_runner_exit_status_available": False,
+                        "artifact_hashes": _report_artifact_hashes(report or {}),
+                    }
             return {"state": "valid", "source": "cache", "artifact_hashes": _report_artifact_hashes(report or {})}
     if not tar_path.exists():
-        return _nextron_seed62_stream_state("tar_absent", tar_path)
+        return _collect_nextron_seed62_transport_salvage(NEXTRON_SEED62_RESCUE_TAR, canonical, "primary_tar_absent")
     if tar_path.stat().st_size == 0:
-        return _nextron_seed62_stream_state("tar_zero_bytes", tar_path)
+        return _collect_nextron_seed62_transport_salvage(NEXTRON_SEED62_RESCUE_TAR, canonical, "primary_tar_zero_bytes")
     try:
         with tarfile.open(tar_path, mode="r:*") as archive:
             state, checked = _collect_nextron_seed62_archive(archive, canonical)
