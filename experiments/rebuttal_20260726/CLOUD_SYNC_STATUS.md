@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 19:19 Europe/Paris.
+Snapshot time: 2026-07-26 19:46 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -60,6 +60,11 @@ still pending.
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
 - the GPT-5.6 Corr2Cause package and published Terra/Luna metrics;
+- the complete GPT-5.6 CLUTRR cross-task package imported byte-for-byte from
+  remote commit `c868f8ff6b80fc632ff6832140fd8cd0c9fb081c`, including all
+  2,560 terminal arm records, raw responses, 640 durable item-model
+  checkpoints, recovery/qualification provenance, 1,856-file SHA-256
+  manifest, source freeze, code, tests, and the negative primary result;
 - the frozen, unrun GPT-5.6 Luna/Terra CLADDER cross-task package,
   dataset/manifest hashes, and fail-closed smoke-to-full gate; it contains
   no outcome evidence.
@@ -100,9 +105,11 @@ snapshot. Every citable artifact is listed in
   GitHub API: `PRIVATE`;
 - authenticated permission: `ADMIN`;
 - local branch: `rebuttal/evidence-20260726`;
-- latest immutable experiment-evidence payload commit before this status
-  refresh: `f15a38b0c21defffc59722decc4505cf8dd55c96`;
-- remote branch at this checkpoint: absent.
+- imported CLUTRR cloud-result commit on the local evidence branch:
+  `6fd4a65fd2b76fa401000b608b723f0eebb27f03`;
+- remote `rebuttal/gpt56-matched-v1` is present at source commit
+  `c868f8ff6b80fc632ff6832140fd8cd0c9fb081c`;
+- remote `rebuttal/evidence-20260726` remains absent.
 
 The authenticated receive-pack advertisement succeeds, but the enterprise
 network's `Zscaler/6.2` gateway rejects the first four-byte

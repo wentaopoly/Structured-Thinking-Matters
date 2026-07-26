@@ -15,7 +15,7 @@
 | headline gain 是否超过随机 seed 方差 | **部分解决；新 A 级 full run 进行中（A/B/C）** | 历史 seed 42/62 的 paired item-level 结果均为正；新的完整三-seed 配对矩阵正在运行，但 item bootstrap 和未完成 shard 都不能替代最终 across-seed uncertainty |
 | schema 未强制 acyclicity，却称为 CPDAG | **已量化，但方法限制仍存在（A/C）** | 冻结 n=64 中 53/64 通过 exhaustive extension / essential-graph 检查；保存完整 Turn-1 的 legacy runs 为 928/1162 和 980/1162；schema 本身仍不保证完整 CPDAG validity |
 | Gemma 与 GPT 使用不同 inference setting，比较不公平 | **部分解决（A）** | 新的 GPT-5.6 Terra/Luna full matched 内部对照；Terra auto/forced tool-call compliance 均为 50/50。仍未 matched rerun Gemma，不能作公平 GPT/Gemma 绝对比较 |
-| 只在一个 benchmark 上，外推范围窄 | **仅部分缓解（C）** | 历史 n=7 / Alarm / Asia 图族结果仍属于 Corr2Cause 形式；不能声称迁移到 intervention、SCM 或真实因果问答 |
+| 只在一个 benchmark 上，外推范围窄 | **已直接测试，但结果为负（A/C）** | 新完成 GPT-5.6 Luna/Terra CLUTRR matched experiment；Structured2 相对 Prose2 分别下降 32.81/52.81 pp，不能作为正向 transfer 证据。历史 n=7 / Alarm / Asia 仍只是 Corr2Cause 图族 |
 | 实验动机不够强 | **可由新证据加强（A）** | graph-only probe 显示答案会随有效图语义改变，而不是只受格式影响；gold 分解定位了 Turn-1 coverage 瓶颈 |
 | OOD、larger graph、cross-model 等仍有单 seed | **未完全解决（A/C）** | 新增两个 GPT-5.6 full matched model replication，但它们不是 seed replication；OOD/larger graph 仍未全部达到多 seed |
 
@@ -585,7 +585,75 @@ P/R/F1 为 90.30/82.78/86.38% → 87.23/91.11/89.13%；Luna 为
 externalization 已跨 causal task 普遍提升。除非另有预先固定、严格 matched
 且正向的新 benchmark，scope concern 应作为未解决 limitation 处理。
 
-为在不选择性报告的前提下进一步测试该 concern，已冻结新的 GPT-5.6
+### 7.1 新完成的 GPT-5.6 CLUTRR matched experiment
+
+云端已完成一个冻结、逐样本保存的 CLUTRR 跨 structured-task 实验。它使用同一
+320 个 frozen items、同一 endpoint snapshot attestation 和相同
+`reasoning_effort=high`，同时报告 Terra/Luna 与四个预声明 arm。所有协议失败
+保留在 320 的主分母中：
+
+| Model | Direct1 | Prose2 | Structured2 | Gold1 | Structured2 - Prose2 |
+|---|---:|---:|---:|---:|---:|
+| GPT-5.6 Terra | 69.06% | 70.63% | 17.81% | 34.06% | **-52.81 pp** |
+| GPT-5.6 Luna | 68.44% | 55.00% | 22.19% | 34.06% | **-32.81 pp** |
+
+预声明 primary comparison `Structured2 - Prose2` 对两个模型都显著为负：
+
+- Terra paired bootstrap 95% CI **[-58.75, -46.56] pp**，exact McNemar
+  `p=6.80e-42`；
+- Luna paired bootstrap 95% CI **[-39.38, -26.25] pp**，exact McNemar
+  `p=1.91e-19`。
+
+这是直接的跨任务 outcome evidence，但不是有利的泛化结果。它表明当前
+task-specific typed explicit-edge graph recipe 不会自动迁移到 CLUTRR，不能
+据此正面回应“普遍适用于其他 structured reasoning tasks”。任何报告都必须
+同时保留两个模型和全部四个 arm，不能只选择较有利的模型、长度或 noise
+subset。
+
+阶段诊断同样是负向边界：
+
+- Gold1 在 Terra/Luna 上都只有 109/320 = **34.06%** accuracy；Terra coverage
+  99.38%，Luna coverage 96.88%。409 个 valid-but-wrong gold answers 中有
+  281 个回答 `no-relation`，说明 graph-only relation composition 本身是明显
+  瓶颈，问题不只来自 Turn 1 extraction；
+- 两个 Structured2 arm 合计 136 个 protocol failure：127 个 generated graph
+  含有并非 visible fact 或同一 adjacency 上声明 inverse 的 edge，4 个重复
+  explicit fact，5 个 Turn-2 answer 不在 closed ontology。独立 strict replay
+  确认 127 个 edge rejection 均保留真实语义方向/关系冲突，不是 parser
+  false rejection。
+
+设计边界必须一起披露：这个 CLUTRR 协议让 Turn 1 query-blind、Turn 2
+story-free，测试的是 intermediate 作为充分状态的更强版本；当前 Corr2Cause
+Turn 2 仍能看到 premise。因此它是 recipe 的严格 cross-task stress test，不是
+论文现有 pipeline 的逐字段同构重跑。它足以否定“本次实验提供正向
+cross-task transfer evidence”，但不能证明任何带原始 story 的 structured
+variant 都会失败。
+
+执行完整性通过独立复核：
+
+- 2 models × 4 arms × 320 items = **2,560** 个唯一终态 records；
+- 1,856/1,856 package files 通过 SHA-256 manifest；
+- 50 个离线 contract tests 通过；
+- 从 `records.json` 重新生成 `statistics.json` 达到 byte-exact；
+- 首次 full run 中断后，recovery 复用 640 个 durable item-model checkpoints，
+  仅以原 idempotency key 重发 4 个经明确授权的 unknown requests。
+
+执行 caveat：256 concurrency qualification 的 p99 为 189.97 秒，超过原定
+90 秒 gate；full run 使用显式 user override。该偏离必须保留，不能将其写成
+正常通过 qualification gate。
+
+完整原始证据：
+
+- [`CLUTRR result report`](../rebuttal_20260726/gpt_cross_task_cloud_package/RESULTS.md)
+- [`full recovery statistics`](../rebuttal_20260726/gpt_cross_task_cloud_package/results/full_v2_recovery_c256_campaign_20260726T141000Z_c026058/statistics.json)
+- [`full 2,560 records`](../rebuttal_20260726/gpt_cross_task_cloud_package/results/full_v2_recovery_c256_campaign_20260726T141000Z_c026058/records.json)
+- [`run and qualification provenance`](../rebuttal_20260726/gpt_cross_task_cloud_package/results/full_v2_recovery_c256_campaign_20260726T141000Z_c026058/run.json)
+- [`package-wide SHA-256 manifest`](../rebuttal_20260726/gpt_cross_task_cloud_package/SHA256SUMS.json)
+
+### 7.2 冻结但尚未运行的 GPT-5.6 CLADDER protocol
+
+CLUTRR 结果与本地 CLADDER package 是两个不同实验。为在不选择性报告的前提
+下进一步测试 causal-task transfer，另已冻结 GPT-5.6
 CLADDER 跨任务协议：Luna 与 Terra 都必须完整报告 rung-1 balanced、
 rung-1 anti-commonsense、rung-2 balanced 三个 n=300 split，每个 split 的
 baseline/structured 使用完全相同的 sample IDs、prompt budget 和 provider
@@ -650,8 +718,9 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
    - 边界：这两个 interval 是 item-level；不能用来否定 across-seed concern。三 seed full matched replication 未完成。
 
 2. **只在专门 benchmark 上，不清楚是否迁移**
-   - 状态：未真正解决，仅有相邻证据；现有 CLADDER legacy pilot 为持平或负向。
-   - 数据：n=7、Alarm、Asia 仍为同一 formal task；CLADDER 27B rung 1 持平，三个 9B 设置下降，不能用于正面 transfer claim。
+   - 状态：已做直接跨 structured-task 测试，但结果为负；正面 generality concern 未解决。
+   - 数据：GPT-5.6 CLUTRR 上 Terra Structured2 17.81% vs Prose2 70.63%，Luna 22.19% vs 55.00%；两者 primary delta 均显著为负。n=7、Alarm、Asia 仍为同一 formal task；CLADDER legacy pilot 也为持平或负向。
+   - 边界：CLUTRR Turn 1 query-blind、Turn 2 story-free，是更强的 intermediate-sufficiency stress test，不是当前 Corr2Cause pipeline 的逐字段同构重跑；不能把负结果扩大为“所有 structured variants 都失败”。
 
 3. **baseline seeds 73.0 / 80.9 / 78.5 为什么波动**
    - 状态：描述性解释。
@@ -671,8 +740,8 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
    - 边界：full-1162 decomposition 的 source run 没有 immutable model revision，只是 C 级描述性补充；不能替代新的 A 级 gold intervention。
 
 2. **scope 窄，未验证 interventions / SCM / real-world claims**
-   - 状态：未解决。
-   - 数据：generated graph families 只能作为相邻范围证据；现有 CLADDER legacy pilot 不支持正向跨任务泛化。
+   - 状态：直接测试已完成，但不支持正向迁移；scope limitation 仍成立。
+   - 数据：GPT-5.6 CLUTRR 两个模型的 Structured2 均显著低于 Prose2，Gold1 也只有 34.06%；generated graph families 只能作为 Corr2Cause 内相邻证据，CLADDER legacy pilot 同样不支持正向跨任务泛化。
 
 3. **Paraphrase-OOD、larger graph、cross-model 仍 single seed**
    - 状态：未完全解决。
@@ -683,7 +752,7 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 | Meta-review 项 | 当前证据状态 | 数据层面边界 |
 |---|---|---|
 | 1. multi-seed robustness | **部分解决；A 级 full matched campaign 在跑** | 历史 seed 42/62 paired gain 均为正，balanced-200 structured 更稳定；24-job 完成前不能声称 across-seed concern 已解决 |
-| 2. broader causal / structured tasks | **未解决** | n=7 / Alarm / Asia 只是同一 formal task；四组 CLADDER legacy pilot 为持平或负向，不能支持正面 transfer claim |
+| 2. broader causal / structured tasks | **已直接测试但为负；正面 generality 未解决** | GPT-5.6 CLUTRR 上 Structured2-Prose2：Terra -52.81 pp、Luna -32.81 pp；Gold1 仅 34.06%。完整结果必须作为 boundary condition 保留，不能支持正面 transfer claim |
 | 3. graph generation vs graph reasoning | **A 级 gold n=128 seed-42 已完成，另有 C 级 full-1162 query decomposition；seed-52/62 在跑** | n=128 净 gain 来自 Turn-1 coverage；full-1162 的 980 个 valid graph 上 Turn-2/graph agreement 98.57%，solver sensitivity 仅 12 个 pure readout error；legacy source 未 pin revision |
 | 4. intermediate validity and validity-preserving perturbation | **scramble confound 已解决；模型生成图有效率已量化** | valid counterfactual 29.17% flip vs 3.13% serialization control；事后 paired answer-flip 差 +26.04 pp、triplet-bootstrap 95% CI [+19.27,+32.81]、McNemar p=8.14e-13；n=64 graph-valid 53/64，legacy constrained full split 928/1162；schema 仍不保证 validity，premise–counterfactual graph 冲突仍需披露 |
 
@@ -699,6 +768,8 @@ setting；先跑 n=30 smoke，只把它作为执行门槛而不按 outcome 决�
 - refactor-OOD 的数值作为严格 OOD 证据：本地缺源 CSV 和 ID。
 - unmatched GPT / Gemma absolute comparison：设置不匹配。
 - 只报告 Luna 而隐藏 Terra：属于 model-selection/cherry-picking；两个预声明角色必须一起给出。
+- 把新 CLUTRR 实验写成正向 generalization evidence，或隐藏 Prose2/Gold1：
+  两个模型的预声明 primary delta 均显著为负；它只能作为范围边界和 limitation。
 - 用 Terra tool-choice compliance probe 声称 auto/forced 最终 accuracy 等价：probe 没有 Turn 2。
 - legacy seed variance decomposition 的推断性用法：明确标为 `DESCRIPTIVE_UNATTESTED`。
 
