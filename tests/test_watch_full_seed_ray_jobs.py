@@ -123,6 +123,26 @@ class WatchFullSeedRayJobsTests(unittest.TestCase):
             "raysubmit_cnwkPgkMsD3cruyn",
             {job.submission_id for job in watcher.JOBS},
         )
+        baseline62_shard0 = next(
+            job
+            for job in watcher.JOBS
+            if (job.method, job.seed, job.shard)
+            == ("baseline_enhanced", 62, 0)
+        )
+        self.assertEqual(baseline62_shard0.cluster, "blcr")
+        self.assertEqual(
+            baseline62_shard0.submission_id,
+            "raysubmit_Q35H100RECB62S00V15",
+        )
+        self.assertEqual(
+            baseline62_shard0.campaign,
+            "qwen35-attested-fullid-fc05daec-20260726-v15-"
+            "blcr-h100-gccfix-b62s00",
+        )
+        self.assertNotIn(
+            "raysubmit_hcJAtyDfBtSUj7ap",
+            {job.submission_id for job in watcher.JOBS},
+        )
 
     def test_validation_accepts_matching_payload_and_rejects_rowwise_drift(self):
         spec = next(job for job in watcher.JOBS if job.submission_id == "raysubmit_NWLgNz3gqNxEJHSA")

@@ -1,8 +1,8 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 23:30 Europe/Paris.
+Last updated: 2026-07-27 00:10 Europe/Paris.
 
-## Current validated snapshot at 23:30 Europe/Paris
+## Current validated snapshot at 00:10 Europe/Paris
 
 - The read-only collector now reports **17/24 valid**, zero invalid and seven
   still missing/running logical keys. Baseline seed 42 is the first complete
@@ -31,11 +31,24 @@ Last updated: 2026-07-26 23:30 Europe/Paris.
   the requested Ray ID did not exist before submission. The new job is
   `RUNNING`, and direct observation shows the H100 at 100% utilization with
   approximately 73.4 GiB allocated.
-- Five full-seed H100 jobs are executing: two on BLCR, two on UAT and one on
-  Petko. Petko structured seed 62 shard 01 is now running. The two
-  remaining failed source keys (`baseline:62:0` and `structured:62:3`) failed
-  before inference and will receive one-for-one replacements when a full-seed
-  H100 lane is next released.
+- A third BLCR H100 was directly verified idle at 0% utilization and 1 MiB
+  before assigning the arm-completing `baseline_enhanced:62:0` key. The first
+  v14 attempt failed before any benchmark sample because that worker did not
+  contain the Cornetto-specific compiler path; its S3 restore listed zero
+  files and only an attestation/failure log was written. A separate v15
+  campaign was submitted only after v14 was terminal `FAILED`, the new Ray
+  ID was absent, the new S3 prefix was empty, and `/usr/bin/gcc` plus
+  `/usr/bin/g++` 11.4.0 were verified on that worker. v15 preserves the
+  immutable package, model, data, H100 class and inference settings. It is
+  now `RUNNING`, and the H100 is at 100% utilization with about 73.4 GiB
+  allocated.
+- Six full-seed H100 jobs are therefore executing: three on BLCR, two on UAT
+  and one on Petko. Only `structured_enhanced:62:3` remains a terminal failed
+  logical key awaiting the next released H100; no active key is duplicated.
+  The authoritative watcher now maps `baseline_enhanced:62:0` exclusively to
+  `raysubmit_Q35H100RECB62S00V15`; 22 focused watcher/aggregator/guard tests
+  pass. The recovery audit is
+  `qwen35-attested-fullid-fc05daec-20260726-v15-blcr-h100-gccfix-b62s00.recovery_audit.json`.
 - The user-authorized A100/H100 speculative gold-seed-52 race is implemented
   but its fail-closed gate requires the authoritative full-seed matrix to
   reach 24/24 valid first. The two racers have distinct submission IDs,
@@ -542,17 +555,18 @@ audit must be updated and pass. Four focused tests in
 the shard-03 arm-completer ranking, zero-capacity fail-closed behavior, and
 that even a nominally free H100 never by itself authorizes submission.
 
-## Resource snapshot at 23:30 Europe/Paris
+## Resource snapshot at 00:15 Europe/Paris
 
 The authoritative full-seed matrix is now 17/24 valid, with zero invalid or
-unreachable jobs and seven logical keys not yet validated. Five H100s are
-executing full-seed work: two BLCR, two UAT, and one Petko. The Petko
+unreachable jobs and seven logical keys not yet validated. Six H100s are
+executing full-seed work: three BLCR, two UAT, and one Petko. The Petko
 structured seed-62 shard-01 successor began running immediately after its
-baseline predecessor completed. Two failed logical keys, baseline seed-62
-shard-00 and structured seed-62 shard-03, will be assigned to the next
-validated free H100 without duplicating an active key.
+baseline predecessor completed. The new BLCR v15 recovery runs baseline
+seed-62 shard-00 after its v14 predecessor failed before sampling. The sole
+remaining failed logical key, structured seed-62 shard-03, will be assigned
+to the next validated free H100 without duplicating an active key.
 
-Across all rebuttal work, ten GPUs are now reserved or executing: five H100
+Across all rebuttal work, eleven GPUs are now reserved or executing: six H100
 full-seed lanes, three A100 lanes (gold seed 52 and the two complementary
 graph-only no-premise shards), and two RTX 6000 Ada GPUs for gold seed 62.
 The new BLCR no-premise shard owns its A100 while installing the pinned

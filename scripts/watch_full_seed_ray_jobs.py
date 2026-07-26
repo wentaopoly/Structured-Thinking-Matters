@@ -103,12 +103,23 @@ JOBS = (
         52,
         "raysubmit_sWRGVKzbmd7ZVAfR",
     ),
-    *_jobs_for(
+    JobSpec(
+        "blcr",
+        "http://127.0.0.1:18268",
+        "qwen35-attested-fullid-fc05daec-20260726-v15-blcr-h100-gccfix-b62s00",
+        0,
+        "baseline_enhanced",
+        62,
+        "raysubmit_Q35H100RECB62S00V15",
+    ),
+    JobSpec(
         "blcr",
         "http://127.0.0.1:18268",
         "qwen35-attested-fullid-fc05daec-20260726-v3-blcr-head",
         0,
-        ((62, "raysubmit_hcJAtyDfBtSUj7ap", "raysubmit_6jAxq5K5sYfUW5fk"),),
+        "structured_enhanced",
+        62,
+        "raysubmit_6jAxq5K5sYfUW5fk",
     ),
     *_jobs_for(
         "blcr",

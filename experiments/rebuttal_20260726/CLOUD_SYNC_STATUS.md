@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-26 23:24 Europe/Paris.
+Snapshot time: 2026-07-27 00:15 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -50,11 +50,12 @@ still pending.
   291 rowwise predictions, 271 correct predictions, strict final-S3
   validation, and the hash-linked
   `validation_manifest_20260726T1812Z.json`;
-- five further strictly validated shards: baseline seed-42 shard-03,
+- six further strictly validated shards: baseline seed-42 shard-03,
   structured seed-52 shards 00 and 01, and baseline/structured seed-62
-  shard-02. Their compact rowwise predictions, recomputed evaluations,
+  shard-02, plus the subsequently collected seventeenth shard. Their compact
+  rowwise predictions, recomputed evaluations,
   source/runtime attestations and hash-linked validation manifests bring the
-  current authoritative matrix to 16/24 valid with zero invalid shards;
+  current authoritative matrix to 17/24 valid with zero invalid shards;
 - the frozen 192-triplet graph-only no-premise follow-up, including
   deterministic complementary A100 shards, exact 576-task merge/validation
   gates, UAT shard-0 and BLCR shard-1 launch manifests, and the BLCR
@@ -71,7 +72,7 @@ still pending.
   provenance, and fail-closed terminal archive collector;
 - the complete full-1,162 symbolic query-level generated-graph/Turn-2
   decomposition, provenance audit, row-level output, script, and tests;
-- all eleven currently validated full-seed shard payloads;
+- all seventeen currently validated full-seed shard payloads;
 - live read-only collector status and fail-closed offline aggregate status;
 - analysis, launch, collection, validation, and test code used for the
   rebuttal experiments;
@@ -98,16 +99,16 @@ still pending.
 
 At snapshot time, the authoritative 24-job full-seed matrix has 17 validated
 shards, zero invalid or unreachable jobs, and seven keys not yet validated.
-Five keys are executing on H100s, including the Petko structured seed-62
-shard-01 successor that started immediately after its baseline predecessor;
-two pre-inference failed keys await the next freed H100s. Baseline seed 42 is
+Six keys are executing on H100s, including the Petko structured seed-62
+shard-01 successor and the BLCR baseline seed-62 shard-00 v15 recovery;
+one pre-inference failed key awaits the next freed H100. Baseline seed 42 is
 the first complete arm, with full-dataset
 accuracy 0.925990 and YES F1 0.745562. The multi-arm aggregate remains
 `outcome_evidence=false` until all 24 shards pass. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
 independent UAT A100 seed-52 and Nextron seed-62 replications remain running
 and will be added only after the same declared validator passes. Current
-rebuttal allocation is 5 H100 + 3 A100 + 2 RTX 6000 Ada = 10 reserved or
+rebuttal allocation is 6 H100 + 3 A100 + 2 RTX 6000 Ada = 11 reserved or
 executing GPUs. One UAT A100 and one BLCR A100 run complementary no-premise
 shards; neither is mixed into the frozen all-H100 full-seed matrix.
 
@@ -151,7 +152,7 @@ retried only after the user explicitly approves
 `https://github.com/wentaopoly/Structured-Thinking-Matters`, branch
 `rebuttal/evidence-20260726`, with the unpublished evidence payload.
 
-A verified portable Git bundle v22 is created for transfer through an approved
+A verified portable Git bundle v26 is created for transfer through an approved
 channel. Its exact commit, size, and SHA-256 are recorded in the external
 `.bundle.sha256` and `-UPLOAD.md` sidecars distributed with the bundle,
 rather than embedded here; this avoids a circular hash dependency whenever
