@@ -103,12 +103,12 @@ JOBS = (
         ((42, "raysubmit_syp6HBdE9n6Jz3LG", "raysubmit_qmijcw6vv3A6X6XK"),),
     ),
     *_jobs_for(
-        "petko",
-        "http://127.0.0.1:18267",
-        "qwen35-attested-fullid-fc05daec-20260726-v4b-petko-h100",
+        "uat",
+        "http://127.0.0.1:18265",
+        "qwen35-attested-fullid-fc05daec-20260726-v7-uat-h100-reclaim-s02s5262",
         2,
-        ((52, "raysubmit_6hwtVTawAchxg9m4", "raysubmit_dJueXmdw4UGBUHTD"),
-         (62, "raysubmit_vqNmd7TMdnuZu9Qr", "raysubmit_LJpCv3ZcRQbRnY69")),
+        ((52, "raysubmit_bHk66ULZRw14wUDj", "raysubmit_bah67x46QGw1gRYA"),
+         (62, "raysubmit_brip1ACFQZ3F9vjD", "raysubmit_ueQuJK5pTbq1x1fb")),
     ),
 )
 

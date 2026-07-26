@@ -1,6 +1,6 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-26 15:00 Europe/Paris.
+Last updated: 2026-07-26 15:12 Europe/Paris.
 
 ## Authoritative campaign
 
@@ -50,6 +50,15 @@ Last updated: 2026-07-26 15:00 Europe/Paris.
   the matched structured job had started Turn-1 batch 193–208/291. All four
   jobs remain healthy; every latest periodic S3 summary visible in the job
   logs reports zero errors.
+- At 15:07, the still-pending Petko seed-52/62 shard-02
+  baseline/structured jobs received successful stop requests and were
+  requeued behind the two active UAT H100 lanes. All four source jobs were
+  `PENDING` with no driver exit before the stop calls, and every stop
+  endpoint returned `{"stopped": true}` before the first UAT replacement
+  was submitted. The four UAT replacements are accepted and currently
+  `PENDING`; they do not increase the current physical-GPU count, but can
+  immediately succeed the running seed-42 pair when those two H100s are
+  released. No model, data, runtime, or decoding setting changed.
 - Matrix: seeds 42/52/62 × `baseline_enhanced`/`structured_enhanced`
   × four weighted shards
 - Hardware mapping for every full-seed arm: all four shards request H100.
@@ -216,6 +225,14 @@ The companion
 preserves the exact superseded IDs, stop responses, resource and compiler
 preflight, runtime and S3 gates, physical observations, and the
 zero-duplicate authoritative mapping.
+
+The subsequent queue-continuity migration is recorded in
+`qwen35-attested-fullid-fc05daec-20260726-v7-uat-h100-reclaim-s02s5262.launch.json`.
+Its companion
+`qwen35-attested-fullid-fc05daec-20260726-v7-uat-h100-reclaim-s02s5262.migration_audit.json`
+records the four pending Petko source states, successful stop receipts,
+replacement IDs, unchanged frozen inputs and settings, and the post-migration
+24-key uniqueness check.
 
 ## Validated completed shard results
 
