@@ -18,6 +18,9 @@ ORACLE_SHA256 = "970fe2d254a71c727280989cd01b8697db43239c9e2e56a188fd25203f80319
 MODEL_CONFIG_SHA256 = "f8d190c5b89c1521220f935d2567a587d6e291ed69066a45a106560b05a2174c"
 MODEL_WEIGHT_INDEX_SHA256 = "b3737e9d00bda0e37f0b873629d98bf9b407bef35735b9193c23d9844bcc96a6"
 FROZEN_128_IDS_SHA256 = "993059e8bea620209446cd5ecf17ce114eb9db4df2334b438e1d8b80ee91fce5"
+TOOLCHAIN_ROOT = "/tmp/cornetto-conda-gcc-1140"
+CC = f"{TOOLCHAIN_ROOT}/bin/x86_64-conda-linux-gnu-cc"
+CXX = f"{TOOLCHAIN_ROOT}/bin/x86_64-conda-linux-gnu-g++"
 SEED = 52
 SMOKE_N = 16
 FIXED_TIER = 128
@@ -43,12 +46,12 @@ H100 = {
     "role": "h100", "hardware": "H100", "tensor_parallel_size": 1,
     "cluster": "uat", "namespace": "uat-nmlp",
     "ray_address": "http://127.0.0.1:18265",
-    "campaign": "gold-cpdag-decomposition-h100-seed52-speculative-20260726-v1",
-    "submission_id": "raysubmit_GoldH100SpecS52V1",
-    "s3_prefix": "gold-cpdag-decomposition-h100-seed52-speculative-20260726-v1",
+    "campaign": "gold-cpdag-decomposition-h100-seed52-speculative-20260727-v4",
+    "submission_id": "raysubmit_GoldH100SpecS52V4",
+    "s3_prefix": "gold-cpdag-decomposition-h100-seed52-speculative-20260727-v4",
     "declaration_name": "frozen_h100_seed52_speculative_declaration.json",
 }
-RACE_ID = "gold-cpdag-seed52-a100-h100-speculative-race-20260726-v1"
+RACE_ID = "gold-cpdag-seed52-a100-h100-speculative-race-20260727-v4"
 REQUIRED_GATE_KEYS = 24
 
 
@@ -110,11 +113,70 @@ def validate_submission_gate(value: dict[str, Any], *, now: datetime, max_age_se
             errors.append("gate.full_seed_not_authoritative")
         if full_seed.get("required_keys") != REQUIRED_GATE_KEYS:
             errors.append("gate.full_seed.required_keys_not_24")
-        if full_seed.get("valid_keys") != REQUIRED_GATE_KEYS:
-            errors.append("gate.full_seed.valid_keys_not_24")
         missing = full_seed.get("higher_priority_missing_keys")
-        if not isinstance(missing, list) or missing:
-            errors.append("gate.full_seed.higher_priority_gap")
+        valid_keys = full_seed.get("valid_keys")
+        if (
+            not isinstance(valid_keys, int)
+            or isinstance(valid_keys, bool)
+            or not 0 <= valid_keys <= REQUIRED_GATE_KEYS
+        ):
+            errors.append("gate.full_seed.valid_keys_invalid")
+        if not isinstance(missing, list) or any(
+            not isinstance(key, str) or not key for key in missing
+        ):
+            errors.append("gate.full_seed.higher_priority_missing_keys_invalid")
+        elif isinstance(valid_keys, int) and valid_keys + len(missing) != REQUIRED_GATE_KEYS:
+            errors.append("gate.full_seed.valid_plus_missing_not_24")
+
+        # A free H100 may serve the independent gold race once every
+        # not-yet-validated full-seed key is already assigned to exactly one
+        # RUNNING H100. This amendment was frozen before the first H100 race
+        # request; it never permits an invalid, failed, unreachable,
+        # duplicated, or unassigned higher-priority key.
+        if isinstance(valid_keys, int) and valid_keys < REQUIRED_GATE_KEYS:
+            for field in (
+                "invalid_keys",
+                "unreachable_keys",
+                "unassigned_keys",
+                "duplicate_active_keys",
+            ):
+                field_value = full_seed.get(field)
+                if not isinstance(field_value, list) or field_value:
+                    errors.append(f"gate.full_seed.{field}_not_empty")
+            if full_seed.get("all_missing_keys_uniquely_running") is not True:
+                errors.append("gate.full_seed.missing_not_uniquely_running")
+            assignments = full_seed.get("active_assignments")
+            if not isinstance(assignments, list):
+                errors.append("gate.full_seed.active_assignments_not_list")
+            else:
+                assignment_keys: list[str] = []
+                for assignment in assignments:
+                    if not isinstance(assignment, dict):
+                        errors.append("gate.full_seed.active_assignment_not_object")
+                        continue
+                    key = assignment.get("logical_key")
+                    submission_id = assignment.get("submission_id")
+                    if (
+                        not isinstance(key, str)
+                        or not key
+                        or assignment.get("status") != "RUNNING"
+                        or not isinstance(submission_id, str)
+                        or not submission_id.startswith("raysubmit_")
+                    ):
+                        errors.append("gate.full_seed.active_assignment_invalid")
+                        continue
+                    assignment_keys.append(key)
+                if (
+                    isinstance(missing, list)
+                    and (
+                        len(assignment_keys) != len(set(assignment_keys))
+                        or set(assignment_keys) != set(missing)
+                    )
+                ):
+                    errors.append("gate.full_seed.active_assignments_do_not_match_missing")
+        elif isinstance(valid_keys, int):
+            if missing != []:
+                errors.append("gate.full_seed.complete_but_missing_nonempty")
     capacity = value.get("h100_capacity")
     if not isinstance(capacity, dict):
         errors.append("gate.h100_capacity_not_object")

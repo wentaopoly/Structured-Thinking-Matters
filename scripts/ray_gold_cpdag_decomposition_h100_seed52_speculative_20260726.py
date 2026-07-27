@@ -24,9 +24,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.gold_cpdag_seed52_speculative_race_protocol_20260726 import (  # noqa: E402
-    DATASET_SHA256, DECODER, FROZEN_128_IDS_SHA256, H100, MODEL_CONFIG_SHA256,
-    MODEL_REVISION, MODEL_WEIGHT_INDEX_SHA256, ORACLE_SHA256, RACE_ID, SEED,
-    sha256,
+    CC, CXX, DATASET_SHA256, DECODER, FROZEN_128_IDS_SHA256, H100,
+    MODEL_CONFIG_SHA256, MODEL_REVISION, MODEL_WEIGHT_INDEX_SHA256,
+    ORACLE_SHA256, RACE_ID, SEED, sha256,
 )
 from scripts.ray_gold_cpdag_decomposition_20260724 import digest, stratified_ids  # noqa: E402
 from scripts.ray_gold_cpdag_decomposition_a100_seed52_20260726 import (  # noqa: E402
@@ -34,6 +34,25 @@ from scripts.ray_gold_cpdag_decomposition_a100_seed52_20260726 import (  # noqa:
     atomic_json, upload_all,
 )
 from src.s3_artifacts import load_s3_config_from_env  # noqa: E402
+
+
+def _compiler_attestation() -> dict[str, str]:
+    attestation: dict[str, str] = {}
+    for name, expected in (("CC", CC), ("CXX", CXX)):
+        if os.environ.get(name) != expected or not Path(expected).is_file():
+            raise RuntimeError(f"{name} must be the frozen UAT compiler {expected}")
+        version = subprocess.run(
+            [expected, "--version"],
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        ).stdout.splitlines()[0]
+        if "11.4.0" not in version:
+            raise RuntimeError(f"{name} is not the required GCC/G++ 11.4.0: {version}")
+        attestation[name.lower()] = expected
+        attestation[f"{name.lower()}_version"] = version
+    return attestation
 
 
 def _frozen_ids() -> list[int]:
@@ -58,6 +77,7 @@ def _declaration(ids: list[int], source: Path, run_prefix: str) -> dict[str, Any
                           "tier_ids": ids, "tier_ids_sha256": FROZEN_128_IDS_SHA256,
                           "rule": "execute fixed smoke then all 128 frozen IDs; no outcome selection"},
         "decoder": dict(DECODER),
+        "toolchain": {"cc": CC, "cxx": CXX, "version_requirement": "11.4.0"},
         "source": {"common_runner": "scripts/ray_gold_cpdag_decomposition_20260724.py", "common_runner_sha256": sha256(source)},
         "race_contract": {"a100_campaign": "gold-cpdag-decomposition-a100-seed52-20260726-v3",
                           "a100_submission_id": "raysubmit_GoldA100S52V3", "automatic_loser_stop": False},
@@ -98,6 +118,7 @@ def main() -> int:
         raise SystemExit(f"refusing nonempty output directory: {out}")
     _load_s3_env_file()
     _maybe_reexec_in_uv_env(target_script=Path(__file__).resolve(), target_args=sys.argv[1:])
+    declaration["toolchain"] = _compiler_attestation()
     config = load_s3_config_from_env(required=True)
     if config is None:
         raise RuntimeError("strict S3 configuration unexpectedly absent")

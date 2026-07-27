@@ -1,6 +1,6 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-26 23:32 Europe/Paris.
+Last updated: 2026-07-27 02:02 Europe/Paris.
 
 ## Current execution and speculative-race status
 
@@ -16,27 +16,52 @@ Last updated: 2026-07-26 23:32 Europe/Paris.
   indicator, not 36 complete record batches. Batch durations are
   highly variable because some generations approach the long token cap, so
   the H100 race remains useful rather than redundant.
-- Nextron seed-62 remains active on the same two RTX 6000 Ada GPUs under the
-  read-only salvage observer. No partial result is cited.
+- Nextron seed-62 has completed and passed the same independent n=128
+  validator through the predeclared transport-salvage path. Its provenance
+  explicitly records `direct_runner_exit_status_available=false`; the exact
+  frozen 128-ID order, terminal result set, hashes, answer completeness and
+  metric bookkeeping all validated with zero errors.
 - The separate no-premise valid-graph probe has now occupied the second UAT
   A100. Its v3 shard-0 job passed immutable-model, A100/TP1, eager-engine and
   compiler gates, completed engine warm-up, and entered actual prompt
   inference. This is not the gold no-premise 2×2 arm and is not mixed with
   the gold decomposition.
-- A fail-closed UAT H100 speculative duplicate for gold seed 52 is prepared
-  locally and tested. It cannot submit until full-seed reaches 24/24 valid,
-  exactly one UAT H100 is idle and unreserved, and the original A100 job is
-  still running. Its H100/TP1 campaign, submission ID and S3 prefix are all
-  distinct from the A100 source. Neither the submitter nor the validator has
-  an automatic stop path; a loser-stop command can be authorized only after
-  a complete, exit-zero winner independently passes the existing gold
-  validator and a fresh live loser attestation is recorded.
-- The minimal speculative package has 12 root-level members. The submitter
-  verifies every data/oracle/source member against the local frozen bytes,
-  not merely the archive as a whole. Local and UAT-head copies both hash to
-  `10f85b0c44c585b69a9d6a123f0b33aa9a0af2e9004ccabd0d3d81a1dabf2f18`.
-  Pre-positioning this 1.7 MB archive did not submit a Ray job or reserve a
-  GPU; the 24/24 full-seed gate remains closed.
+- The released UAT H100 now runs the fail-closed speculative duplicate
+  `raysubmit_GoldH100SpecS52V4`. The gate was amended before live submission
+  to admit the race once all not-yet-validated full-seed keys were uniquely
+  `RUNNING`, with no invalid, unreachable, duplicated or unassigned keys.
+  At submission the full-seed matrix was 21/24 and the exact three missing
+  keys were independently running.
+- The v4 H100/TP1 campaign, submission ID and S3 prefix are distinct from the
+  A100 source. The 16-member frozen archive includes every import needed by
+  the shared pipeline; local and UAT-head bytes both hash to
+  `76f1ee65889958e8302010591b395e5c315b7186dba24248be346689f5667807`.
+  The target worker's conda-forge GCC/G++ 11.4.0 paths are explicitly pinned
+  and attested. The engine loaded all weights, passed Triton warm-up, and
+  entered the first four-item generation batch; direct observation found
+  67,100 MiB allocated on the H100.
+- Two preserved pre-inference attempts explain the final v4 identity. v2
+  omitted transitive `src` imports from its minimal package; v3 then exposed
+  the newly released worker's missing default C compiler. Both exited before
+  any model outcome and retained distinct S3 audit prefixes. v4 fixed both
+  environmental issues before its first outcome.
+- A dedicated read-only H100 collector now watches Ray status, safely streams
+  the fixed v4 output only after `SUCCEEDED`/exit zero, applies the existing
+  gold validator, and emits the independent race-winner certificate. It has
+  no stop capability. A loser-stop command can be authorized only after that
+  certificate and a fresh post-validation live loser attestation.
+- At the last direct race snapshot, both v4 H100 and v3 A100 jobs remained
+  `RUNNING` with zero error markers. The conservative completed-render
+  counters were 3 H100 batches versus 42 A100 batches. The H100 had completed
+  model load/warm-up and entered real inference; these counters are not
+  comparable wall-clock percentages because they started at different times
+  and may skip different phases.
+- A matched Nextron seed-62 no-premise Turn-2 follow-up is fully prepared but
+  **not launched**. Its exact 128-ID order, 122 predicted-graph prompts, 128
+  gold-graph prompts, source/result hashes, TP=2 scripts and local validator
+  preflight are frozen. The two RTX 6000 Ada GPUs were idle at the last
+  preflight. Remote upload and launch remain outside the current execution
+  authorization, so this package is preparation evidence only.
 
 ## Reviewer concern addressed
 
@@ -225,13 +250,28 @@ were reassigned to a third frozen n=128 decomposition:
 The launch contract is
 `nextron_seed62_tp2_n128.launch.json`. This run is not mixed into the TP=1
 H100 full-seed matrix and does not repeat any of its 24 logical shard keys.
-It remains execution evidence while running. The preferred primary path
-still requires runner exit code 0. If only the salvage path completes, the
-result can be retained only with explicit
-`direct_runner_exit_status_available=false` provenance, safe archive
-extraction, all four terminal artifacts, exact-ID/hash checks, and a clean
-independent n=128 validator. Such a result must not be described as
-direct-exit-validated.
+The predeclared salvage path completed at 23:18 UTC. Safe archive extraction,
+all four terminal artifacts, exact-ID/hash checks and the independent n=128
+validator passed; the canonical result is
+`collected/nextron_seed62/`. It must still be described as transport-salvage
+validated rather than direct-exit validated.
+
+### Validated seed-62 n=128 result
+
+- Predicted-graph coverage: 122/128 = 95.31%; gold-graph coverage:
+  128/128 = 100%.
+- Predicted graph: 92.97% all-record accuracy, 97.54% parsed-only accuracy,
+  YES precision/recall/F1 = 86.67% / 92.86% / 89.66%.
+- Gold graph: 96.88% all-record accuracy, 96.88% parsed-only accuracy,
+  YES precision/recall/F1 = 97.50% / 92.86% / 95.12%.
+- All-record gold-minus-predicted accuracy: +3.91 percentage points.
+- Decomposition counts: 23 Turn-1 construction errors, 9 predicted-graph
+  Turn-2 errors, 4 gold-graph Turn-2 errors, with one overlapping
+  construction/gold-Turn-2 error.
+- Interpretation guard: this is a second frozen descriptive replication.
+  The gain is primarily reliable graph materialization/coverage; among the
+  already parsed predicted answers, accuracy is near ceiling and is not
+  improved by substituting the gold graph.
 
 ## Automatic result collection and validation
 
@@ -269,3 +309,19 @@ validator confirms the exact frozen record order, dataset and oracle hashes,
 model revision, summary bookkeeping, complete answers, and
 `outcome_evidence=true`; an invalid candidate cannot overwrite a valid
 canonical result.
+
+The H100 race uses a separate collector because its job ID, worker, hardware
+declaration and exit attestation differ from the A100 source:
+
+- collector: `scripts/watch_gold_cpdag_h100_race_20260727.py`;
+- focused tests: `tests/test_watch_gold_cpdag_h100_race_20260727.py`;
+- live state: `collected/live_h100_race_collection_status.json`;
+- canonical destination: `collected/uat_h100_seed52_v4/`;
+- winner certificate:
+  `collected/uat_h100_seed52_v4_winner_validation.json`.
+
+The H100 collector has no Ray mutation path. While the job is active it uses
+one fixed localhost GET. Only after exact v4 metadata, `SUCCEEDED`, and exit
+code zero may it read the fixed output tree, reject unsafe archive members,
+run the independent gold validator, atomically publish the candidate and
+emit a certificate. It never stops either racer.

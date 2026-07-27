@@ -20,7 +20,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from scripts.gold_cpdag_seed52_speculative_race_protocol_20260726 import (
-    A100, DATASET_SHA256, H100, MODEL_REVISION, ORACLE_SHA256, RACE_ID,
+    A100, CC, CXX, DATASET_SHA256, H100, MODEL_REVISION, ORACLE_SHA256, RACE_ID,
     assert_distinct_race_identities, load_object, sha256, validate_submission_gate,
 )
 
@@ -41,7 +41,11 @@ REQUIRED_SOURCES = (
     "scripts/gold_cpdag_seed52_speculative_race_protocol_20260726.py",
     "scripts/ray_run_qwen35_full_id_one.py",
     "src/__init__.py",
+    "src/cladder.py",
     "src/config.py",
+    "src/evaluate.py",
+    "src/prompts.py",
+    "src/schema.py",
     "src/s3_artifacts.py",
     "src/pipeline.py",
 )
@@ -123,6 +127,7 @@ def build_payload(args: argparse.Namespace, working_dir: Path, gate: dict[str, A
         "dataset_sha256": DATASET_SHA256, "oracle_sha256": ORACLE_SHA256,
         "s3_run_prefix": H100["s3_prefix"], "transport": "kubectl_exec_remote_zip",
         "local_package_sha256": package["sha256"], "remote_package_sha256": package["sha256"],
+        "cc": CC, "cxx": CXX,
     }
     runtime_env = {"env_vars": {
         "QWEN_USE_UV_ENV": "1", "QWEN_UV_PYTHON": "3.11",
@@ -131,7 +136,7 @@ def build_payload(args: argparse.Namespace, working_dir: Path, gate: dict[str, A
         "QWEN_TORCH_BACKEND": "cu128", "QWEN_DOWNLOAD_DIR": "/tmp/qwen35-attested-hf-cache",
         "QWEN_HF_HOME": "/tmp/qwen35-attested-hf-cache", "QWEN_S3_ENV_FILE": "/tmp/.structured-thinking-s3.env",
         "QWEN_GDN_PREFILL_BACKEND": "triton", "QWEN_ENFORCE_EAGER": "1", "VLLM_USE_V1": "0",
-        "PYTHONUNBUFFERED": "1",
+        "CC": CC, "CXX": CXX, "PYTHONUNBUFFERED": "1",
     }, "excludes": [".git/**", ".venv/**", "hf_models/**", "experiments/**", "**/__pycache__/**", "*.pyc", "*.log"]}
     return {
         "schema_version": 1, "created_utc": datetime.now(timezone.utc).isoformat(), "campaign": H100["campaign"],

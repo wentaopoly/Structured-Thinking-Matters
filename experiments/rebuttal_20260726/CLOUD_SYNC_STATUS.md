@@ -1,6 +1,6 @@
 # Rebuttal cloud synchronization status
 
-Snapshot time: 2026-07-27 00:38 Europe/Paris.
+Snapshot time: 2026-07-27 02:02 Europe/Paris.
 
 This is an execution/evidence snapshot, not rebuttal prose. It records what
 is synchronized to the cloud branch and which live outputs are necessarily
@@ -60,16 +60,24 @@ still pending.
   deterministic complementary A100 shards, exact 576-task merge/validation
   gates, UAT shard-0 and BLCR shard-1 launch manifests, and the BLCR
   terminal-failed resource-leak cleanup receipt;
-- the fail-closed gold seed-52 H100 speculative race implementation and
-  tests. Its source archive is prepositioned, but submission remains gated
-  on 24/24 full-seed validation and a genuinely idle H100;
+- the fail-closed gold seed-52 H100 speculative race implementation, tests,
+  pre-live gate amendment, pre-inference v2/v3 failure audits, v4 launch
+  contract and dedicated read-only terminal collector. v4 is actively
+  generating on the released UAT H100 while the original A100 continues;
 - the completed Nextron seed-42 gold-CPDAG n=128 artifacts and independent
   validator output (`outcome_evidence=true`, zero validation errors);
 - the running UAT A100 seed-52 fixed-tier n=128 launch contract, completed
   smoke gate, and read-only fail-closed collector/validator provenance; it
   does not yet contain an outcome artifact;
-- the running Nextron seed-62 n=128 launch contract, transport-salvage
-  provenance, and fail-closed terminal archive collector;
+- the completed Nextron seed-62 n=128 launch contract, transport-salvage
+  provenance, fail-closed terminal archive collector, complete canonical
+  artifacts, and independent validator output
+  (`outcome_evidence=true`, zero validation errors);
+- the prepared but not launched Nextron seed-62 no-premise Turn-2 follow-up:
+  its frozen 128-ID contract, predicted/gold prompt counts, source hashes,
+  two-GPU TP=2 launch scripts and local preflight/tests. It is explicitly
+  not outcome evidence and requires a separately authorized remote upload
+  and launch;
 - the complete full-1,162 symbolic query-level generated-graph/Turn-2
   decomposition, provenance audit, row-level output, script, and tests;
 - all seventeen currently validated full-seed shard payloads;
@@ -77,6 +85,10 @@ still pending.
   shard-00 and baseline seed-52 shard-03—and their hash-linked
   `validation_manifest_20260726T2233Z.json`, bringing the strict matrix to
   19/24;
+- the next two validated payloads—baseline seed-52 shard-00 and structured
+  seed-52 shard-03—and their hash-linked
+  `validation_manifest_20260726T2310Z.json`, bringing the strict matrix to
+  21/24;
 - the UAT v16 recovery manifest and audit for the formerly failed structured
   seed-62 shard-03 key. Its fresh ID, empty S3 prefix, exact package, compiler,
   frozen data/model and physical-plus-logical H100 gates passed; the running
@@ -102,11 +114,18 @@ still pending.
 - the frozen, unrun GPT-5.6 Luna/Terra CLADDER cross-task package,
   dataset/manifest hashes, and fail-closed smoke-to-full gate; it contains
   no outcome evidence.
+- the graph-only no-premise H100 speculative-race package, including the
+  passing pre-submission gate, distinct shard/campaign/S3 identities,
+  launch manifests, pre-terminal validator amendment and focused tests.
+  Two previously idle BLCR H100s are executing one complementary shard each
+  while the two original A100 sources continue; no candidate is outcome
+  evidence until terminal validation.
 
 ## Live boundary
 
-At snapshot time, the authoritative 24-job full-seed matrix has 19 validated
-shards, zero invalid or unreachable jobs, and five keys running on H100s.
+At the last live full-seed query (2026-07-27 01:59 Europe/Paris), the
+authoritative 24-job matrix has 21 validated shards, zero invalid or
+unreachable jobs, and three keys running on H100s.
 Every frozen key is now validated or owned by exactly one authoritative job;
 there is no unassigned full-seed gap. Baseline and structured seed 42 form
 the first complete matched pair: accuracy 0.925990 versus 0.961274, a
@@ -114,13 +133,23 @@ the first complete matched pair: accuracy 0.925990 versus 0.961274, a
 single-seed pair is intermediate evidence; the multi-seed aggregate remains
 `outcome_evidence=false` until all 24 shards pass. The
 Nextron seed-42 n=128 gold replication is complete and validated; the
-independent UAT A100 seed-52 and Nextron seed-62 replications remain running
-and will be added only after the same declared validator passes. Current
-active compute is 5 H100 + 3 A100 + 2 RTX 6000 Ada = 10 GPUs. A sixth BLCR
-H100 is physically idle but Ray-logically occupied with pending placement
-group demand, so it is not counted as schedulable. One UAT A100 and one BLCR
-A100 run complementary no-premise shards; neither is mixed into the frozen
-all-H100 full-seed matrix.
+independent UAT A100/H100 seed-52 race remains running and will be added only
+after the same declared validator passes. Nextron seed-62 is now complete
+and independently transport-salvage validated: predicted/gold coverage is
+122/128 versus 128/128 and fail-closed all-record accuracy is 92.97% versus
+96.88% (+3.91 pp). On the 122 paired actual Turn-2 answers, predicted and
+gold answers are identical, so the observed all-record benefit is evidence
+for reliable graph materialization/coverage rather than a paired Turn-2
+accuracy gain.
+
+Last confirmed active compute is **6 H100 + 3 A100 = 9 GPUs**: three H100s
+own the final full-seed keys; one H100 races the seed-52 gold A100; and two
+H100s race the complementary graph-only no-premise A100 shards. Each H100
+candidate has a distinct campaign, submission ID and output prefix. The
+three original A100s remain running; no loser may be stopped until a complete
+exit-zero artifact independently validates. Nextron's two RTX 6000 Ada cards
+are currently idle and are not counted as active compute. The prepared
+seed-62 no-premise follow-up has not been remotely uploaded or launched.
 
 ## Deliberate exclusions
 

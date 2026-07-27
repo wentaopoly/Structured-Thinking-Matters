@@ -40,17 +40,86 @@ def valid_gate():
     }
 
 
+def assigned_running_gate():
+    assignments = [
+        {
+            "logical_key": "baseline_enhanced:62:0",
+            "submission_id": "raysubmit_Q35H100RECB62S00V15",
+            "status": "RUNNING",
+        },
+        {
+            "logical_key": "structured_enhanced:62:1",
+            "submission_id": "raysubmit_MumCux2uXSmLP8TT",
+            "status": "RUNNING",
+        },
+        {
+            "logical_key": "structured_enhanced:62:3",
+            "submission_id": "raysubmit_Q35H100REC62S03V16",
+            "status": "RUNNING",
+        },
+    ]
+    gate = valid_gate()
+    gate["full_seed"] = {
+        "authoritative": True,
+        "required_keys": 24,
+        "valid_keys": 21,
+        "higher_priority_missing_keys": [
+            assignment["logical_key"] for assignment in assignments
+        ],
+        "invalid_keys": [],
+        "unreachable_keys": [],
+        "unassigned_keys": [],
+        "duplicate_active_keys": [],
+        "all_missing_keys_uniquely_running": True,
+        "active_assignments": assignments,
+    }
+    return gate
+
+
 class SpeculativeRaceTests(unittest.TestCase):
-    def test_gate_requires_full_24_idle_h100_and_running_a100(self):
+    def test_gate_accepts_complete_24_and_requires_idle_h100_and_running_a100(self):
         gate = valid_gate()
         self.assertEqual(protocol.validate_submission_gate(gate, now=datetime.now(timezone.utc), max_age_seconds=300), [])
-        gate["full_seed"]["valid_keys"] = 23
         gate["h100_capacity"]["idle"] = False
         gate["a100_source"]["status"] = "SUCCEEDED"
         errors = protocol.validate_submission_gate(gate, now=datetime.now(timezone.utc), max_age_seconds=300)
-        self.assertIn("gate.full_seed.valid_keys_not_24", errors)
         self.assertIn("gate.h100_not_exactly_one_idle_unreserved_h100", errors)
         self.assertIn("gate.a100_source.status", errors)
+
+    def test_gate_accepts_only_uniquely_running_higher_priority_tail(self):
+        gate = assigned_running_gate()
+        self.assertEqual(
+            protocol.validate_submission_gate(
+                gate, now=datetime.now(timezone.utc), max_age_seconds=300
+            ),
+            [],
+        )
+
+    def test_gate_rejects_unassigned_invalid_or_duplicate_tail(self):
+        gate = assigned_running_gate()
+        gate["full_seed"]["unassigned_keys"] = ["structured_enhanced:62:3"]
+        gate["full_seed"]["invalid_keys"] = ["baseline_enhanced:62:0"]
+        gate["full_seed"]["active_assignments"][2]["logical_key"] = (
+            "structured_enhanced:62:1"
+        )
+        errors = protocol.validate_submission_gate(
+            gate, now=datetime.now(timezone.utc), max_age_seconds=300
+        )
+        self.assertIn("gate.full_seed.unassigned_keys_not_empty", errors)
+        self.assertIn("gate.full_seed.invalid_keys_not_empty", errors)
+        self.assertIn(
+            "gate.full_seed.active_assignments_do_not_match_missing", errors
+        )
+
+    def test_gate_rejects_nonrunning_or_unattested_tail(self):
+        gate = assigned_running_gate()
+        gate["full_seed"]["all_missing_keys_uniquely_running"] = False
+        gate["full_seed"]["active_assignments"][0]["status"] = "PENDING"
+        errors = protocol.validate_submission_gate(
+            gate, now=datetime.now(timezone.utc), max_age_seconds=300
+        )
+        self.assertIn("gate.full_seed.missing_not_uniquely_running", errors)
+        self.assertIn("gate.full_seed.active_assignment_invalid", errors)
 
     def test_h100_submission_has_unique_prefix_and_h100_resource(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -73,6 +142,12 @@ class SpeculativeRaceTests(unittest.TestCase):
             self.assertEqual(resources, {"accelerator_type:H100": 0.001})
             self.assertNotEqual(payload["campaign"], protocol.A100["campaign"])
             self.assertEqual(payload["job"]["run_prefix"], protocol.H100["s3_prefix"])
+            self.assertEqual(
+                payload["job"]["runtime_env"]["env_vars"]["CC"], protocol.CC
+            )
+            self.assertEqual(
+                payload["job"]["runtime_env"]["env_vars"]["CXX"], protocol.CXX
+            )
             self.assertIn("speculative duplicate", payload["purpose"])
             self.assertNotIn("stop", " ".join(command).lower())
             protocol.assert_distinct_race_identities()
@@ -97,6 +172,8 @@ class SpeculativeRaceTests(unittest.TestCase):
         self.assertEqual(declaration["hardware"], {"accelerator": "H100", "tensor_parallel_size": 1})
         self.assertEqual(declaration["decoder"]["seed"], 52)
         self.assertEqual(declaration["decoder"]["tensor_parallel_size"], 1)
+        self.assertEqual(declaration["toolchain"]["cc"], protocol.CC)
+        self.assertEqual(declaration["toolchain"]["cxx"], protocol.CXX)
 
     def test_contract_rejects_mixed_ids_or_a100_hardware_for_h100(self):
         with tempfile.TemporaryDirectory() as temp:
