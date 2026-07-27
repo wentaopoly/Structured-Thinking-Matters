@@ -76,6 +76,18 @@ rate, not a controlled GPT/Gemma comparison. It accepts the same 1–64
 counterbalanced `auto_forced` or `forced_auto` order within each example. Resume requires
 the same probe concurrency value. Any absolute cross-model comparison remains descriptive.
 
+## Frozen API controls
+
+The full Terra Auto-vs-Forced and balanced Luna/Terra DirectPC-vs-TwoTurnProsePC-
+vs-Structured controls are documented in
+[`CORR2CAUSE_API_CONTROLS_RUNBOOK.md`](CORR2CAUSE_API_CONTROLS_RUNBOOK.md).
+They use `gpt_corr2cause_controls.py` and the create-once offline
+`gpt_control_report.py`. Their raw JSONL ledger is append-only. A missing,
+protocol-failed, or transport-failed prediction is recorded as `null` and is
+always incorrect for fixed-denominator accuracy; it is never coerced to a No
+or counted as a true negative. The report separately provides parsed coverage,
+invalid counts by gold class, and parsed-only confusion/accuracy.
+
 ```bash
 python gpt_toolchoice_probe.py \
   --manifest manifests/corr2cause_smoke.jsonl \

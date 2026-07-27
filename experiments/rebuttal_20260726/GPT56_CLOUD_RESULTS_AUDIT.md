@@ -1,6 +1,6 @@
 # GPT-5.6 云端 matched 与跨任务实验：结果审计与 rebuttal 证据边界
 
-更新时间：2026-07-26（Europe/Paris）
+更新时间：2026-07-27（Europe/Paris）
 
 本文件整理数据与证据边界，不是 rebuttal 定稿措辞。
 
@@ -70,24 +70,55 @@ trade-off，应主动披露。
 
 ### hv9V：GPT 是否依赖 tool-choice flag 才不会 reasoning collapse？
 
-同模型 Terra 的独立、counterbalanced 50-example probe：
+现在有两层同模型 Terra 证据。第一层是独立、counterbalanced 50-example
+compliance probe：
 
 - `auto`：50/50 成功且 schema-compliant；
 - `forced-name`：50/50 成功且 schema-compliant；
 - 顺序：25 个 `auto_forced`，25 个 `forced_auto`；
 - transport error：0。
 
-这有利地说明：在当前 GPT-5.6 Terra 和这 50 条样本上，name-forcing 不是让
-模型“愿意调用工具”的必要条件，auto 也达到 100% tool-call compliance。
+第二层是云端提交
+`6b3a5eb98314793ebb292920f7e28e083beca9a3` 新增的全量最终准确率对照：
+
+| 条件 | n | Accuracy | Turn-2 parse coverage | YES Precision | YES Recall | YES F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Auto | 1,162 | 90.79% | 94.49% | 85.64% | 86.11% | 85.87% |
+| Forced name | 1,162 | 91.05% | 94.49% | 87.72% | 83.33% | 85.47% |
+
+Auto 减 Forced 为 -0.258 pp，paired bootstrap 95% CI
+[-2.324,+1.721] pp，exact McNemar p=0.867。两个 arm 的最终 parse coverage
+也完全相同（各 1,098/1,162）。因此在当前 Terra、同 prompt/schema/Turn 2
+的完整 Corr2Cause paired run 上，没有检测到 forced-name 带来的最终准确率
+优势；这比 50 条 compliance probe 更直接回应 inference-setting 关切。
+
+但预声明的严格 +/-0.5 pp equivalence gate 未通过，因为置信区间比该 margin
+宽。稳妥结论应是“point difference small and not statistically detectable”，
+而不是“两个设置已被证明等价”。
 
 证据边界：
 
-- probe 测的是 Turn-1 tool-call compliance，不是 auto/forced 的最终任务准确率；
+- 50 条 probe 只测 Turn-1 compliance；1,162 条实验才测最终任务准确率；
+- 全量实验测试的是当前 Terra 内部的 name-forcing flag，不是
+  constrained-versus-unconstrained decoding，也不是 GPT/Gemma 的跨模型因果比较；
+- 全量实验有 5 个 unknown logical requests（Auto 3、Forced 2）；最不利
+  transport sensitivity interval 仍为 [-2.410,+1.979] pp；
+- 原冻结 analyzer 在报告阶段遇到 separating-set key representation bug。
+  云端发布的是对同一不可变 raw run 的 `POST-HOC CORRECTED ANALYSIS`，没有新增
+  API 请求、没有改变 primary accuracy 定义。其 `RESULTS.md` 已在本机逐字复现；
+  `statistics.json` 仅三个绝对输入路径不同，去除这些机器路径后 canonical
+  content hash 完全一致；
 - 它不是 GPT/Gemma 的跨模型因果比较；
 - 它不能回溯证明已下线 GPT-5.4-mini 的历史行为。
 
-因此该关切被“部分且直接地缓解”，但不能声称完全消除了 inference-setting
-confound。
+因此该关切现在被“较强且直接地缓解”，但不能声称历史 GPT-5.4-mini 的
+setting confound 被回溯消除，也不能声称严格统计等价。
+
+证据路径：
+
+- `gpt_toolchoice_full_cloud_package/`
+- `gpt_toolchoice_full_analysis_amendment_v1/results/llm-proxy-ftai-chat__20260727T064758Z__terra-toolchoice-full-64-local-unknown-v1__head-29f6feca71fd__amendment-r2/`
+- `GPT_TOOLCHOICE_FULL_IMPORT_AUDIT_20260727.md`
 
 ### Exhf / DnNq：跨模型
 
@@ -107,7 +138,13 @@ confound。
 - validity-preserving scramble 的 CPDAG 有效性 confound；
 - larger-graph、Paraphrase-OOD 的多 seed 完整复现。
 
-这些问题必须由正在运行的 Qwen full-seed、gold-CPDAG 和 scramble 审计分别回答。
+这些问题不能由 GPT matched 数据本身回答，但已有独立 Qwen 证据：
+
+- full matched 三 seed 已 24/24 完成并验证，三次 accuracy gain 方向均为正，同时保留只有三个 seed、seed-level CI 较宽的限制；
+- gold-CPDAG seed 42/62 的 n=128 replications 已完成并验证，seed 52 A100/H100 race 仍在运行；
+- exhaustive CPDAG validator、full-1,162 query-level decomposition 与 n=192 validity-preserving probe 已完成；graph-only/no-premise race 是仍在运行的增强实验。
+
+larger-graph 与 Paraphrase-OOD 的完整多 seed replication 仍未由这组证据补齐。
 
 ## 4. Luna 运行修复说明
 
@@ -193,10 +230,12 @@ counterfactual transfer。StepGame 是在看到并保留 CLUTRR 阴性结果之�
 
 对 rebuttal **总体有利，但属于“混合且需要限定”的证据**：
 
-- 强有利：Luna 的显著提升；YES 类指标；同模型 auto/forced compliance probe；
+- 强有利：Luna 的显著提升；YES 类指标；同模型 full-1,162
+  auto/forced final-accuracy control；
   两个当前 GPT 模型在 Corr2Cause 都为正向差值；StepGame 上相对两轮 prose
   control 的预声明 primary 在两个模型上均显著为正。
 - 温和有利：Terra 错误数从 47 降到 40、YES F1 提高，但 accuracy 差异不显著。
 - 风险：效应强烈依赖模型；Terra 有 precision trade-off；GPT-5.4-mini
-  已下线；StepGame 不优于 near-ceiling Direct，CLUTRR 显著为负，且仍没有
-  intervention / SCM / counterfactual transfer 证据。
+  已下线；auto/forced 未通过严格 +/-0.5 pp equivalence gate，且全量报告是
+  post-hoc corrected analysis；StepGame 不优于 near-ceiling Direct，CLUTRR
+  显著为负，且仍没有 intervention / SCM / counterfactual transfer 证据。

@@ -1,8 +1,49 @@
 # Qwen3.5-27B full-seed matched campaign
 
-Last updated: 2026-07-27 02:02 Europe/Paris.
+Last updated: 2026-07-27 03:55 Europe/Paris.
 
-## Current validated snapshot at 02:02 Europe/Paris
+## Final validated snapshot at 03:55 Europe/Paris
+
+- The authoritative read-only watcher reports **24/24 succeeded and valid**,
+  with zero pending, invalid or unreachable jobs. Every canonical shard has
+  Ray exit code zero, a complete compact-prediction payload, frozen-row
+  reconstruction, binary predictions, pinned model/data/runtime checks and an
+  error-free final S3 receipt.
+- The final aggregate covers exactly 1,162 IDs in each of the six
+  method/seed arms. It reports `outcome_evidence=true`, `missing_keys=[]`,
+  `invalid_keys=[]` and `validation_errors=[]`.
+- Accuracy for baseline → structured is:
+  seed 42, 92.59897% → 96.12737% (+3.52840 pp);
+  seed 52, 94.49225% → 95.35284% (+0.86059 pp);
+  seed 62, 93.54561% → 95.95525% (+2.40964 pp).
+- Across the three seeds, accuracy is 93.54561% ± 0.94664% versus
+  95.81182% ± 0.40670%; the paired gain is **+2.26621 ± 1.33968 pp**
+  (mean ± sample SD). YES F1 is 77.47722% ± 3.23389% versus
+  86.47815% ± 1.35949%, a paired gain of **+9.00093 ± 4.55739 pp**.
+- Per-seed structured-only/baseline-only correct counts are 60/19,
+  32/22 and 49/21; exact McNemar p values are 4.19e-6, 0.2203 and
+  0.00109. The three gains are directionally positive, while a seed-level
+  df=2 accuracy interval remains wide: [-1.06,+5.59] pp, p=0.099.
+- The aggregate initially failed closed because its duplicated authoritative
+  job map still named the two superseded seed-62 source IDs. The map is now
+  synchronized exactly with the watcher replacements
+  `raysubmit_Q35H100RECB62S00V15` and
+  `raysubmit_Q35H100REC62S03V16`; the watcher/aggregator ID sets are equal at
+  24, and 20 focused tests pass.
+- The last UAT job
+  `raysubmit_Q35H100REC62S03V16` has n=291, accuracy 95.87629%, YES
+  precision/recall/F1 80.55556/85.29412/82.85714%, and confusion
+  TN/FP/FN/TP = 250/7/5/29. Its H100 reservation ended at Ray success. A
+  physical observation found 0% utilization and 4 MiB, but Ray still reported
+  aggregate GPU demand; it is therefore not claimed as scheduler-available.
+
+Authoritative final files:
+
+- `collected/live_collection_status.json`;
+- `collected/full_seed_aggregate_status.json`;
+- `collected/uat/raysubmit_Q35H100REC62S03V16/`.
+
+## Historical validated snapshot at 02:02 Europe/Paris
 
 - The read-only collector now reports **21/24 valid**, zero invalid or
   unreachable jobs, and three running logical keys. Every one of the 24

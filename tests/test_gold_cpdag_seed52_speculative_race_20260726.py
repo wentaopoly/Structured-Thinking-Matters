@@ -194,7 +194,22 @@ class SpeculativeRaceTests(unittest.TestCase):
         authorization = stop.authorize(certificate, live, "a100")
         self.assertFalse(authorization["authorized"])
         self.assertIsNone(authorization["manual_command_argv"])
-        self.assertIn("winner_not_fully_validated", authorization["authorization_errors"])
+        self.assertIn("superseded_by_gold_seed52_shared_selector_v2", authorization["authorization_errors"])
+
+    def test_even_old_fully_valid_certificate_cannot_reenable_stop(self):
+        certificate = {
+            "kind": "gold_cpdag_seed52_speculative_winner_validation",
+            "race_id": protocol.RACE_ID,
+            "stop_authorized": True,
+            "validation_errors": [],
+            "winner": {"role": "h100"},
+            "loser": protocol.A100,
+        }
+        live = {**protocol.A100, "status": "RUNNING",
+                "observed_after_winner_validation": True}
+        authorization = stop.authorize(certificate, live, "a100")
+        self.assertFalse(authorization["authorized"])
+        self.assertIsNone(authorization["manual_command_argv"])
 
 
 if __name__ == "__main__":

@@ -173,6 +173,32 @@ class AggregateFullSeedTests(unittest.TestCase):
         )
         self.assertNotIn("raysubmit_cnwkPgkMsD3cruyn", self.old["JOBS"])
 
+    def test_production_job_map_uses_seed62_baseline_shard0_replacement(self):
+        replacement = self.old["JOBS"]["raysubmit_Q35H100RECB62S00V15"]
+        self.assertEqual(replacement["cluster"], "blcr")
+        self.assertEqual(replacement["shard"], 0)
+        self.assertEqual(replacement["method"], "baseline_enhanced")
+        self.assertEqual(replacement["seed"], 62)
+        self.assertEqual(
+            replacement["campaign"],
+            "qwen35-attested-fullid-fc05daec-20260726-v15-"
+            "blcr-h100-gccfix-b62s00",
+        )
+        self.assertNotIn("raysubmit_hcJAtyDfBtSUj7ap", self.old["JOBS"])
+
+    def test_production_job_map_uses_seed62_structured_shard3_replacement(self):
+        replacement = self.old["JOBS"]["raysubmit_Q35H100REC62S03V16"]
+        self.assertEqual(replacement["cluster"], "uat")
+        self.assertEqual(replacement["shard"], 3)
+        self.assertEqual(replacement["method"], "structured_enhanced")
+        self.assertEqual(replacement["seed"], 62)
+        self.assertEqual(
+            replacement["campaign"],
+            "qwen35-attested-fullid-fc05daec-20260727-v16-"
+            "uat-h100-recovery-s62s03",
+        )
+        self.assertNotIn("raysubmit_Q35H100S03V5CS62", self.old["JOBS"])
+
     def _live(self, job_ids, overrides=None):
         overrides = overrides or {}
         records = []

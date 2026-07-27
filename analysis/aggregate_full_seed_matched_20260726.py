@@ -42,13 +42,17 @@ _RAW_JOBS = (
     ("blcr", 0, 42, "structured_enhanced", "raysubmit_Q35H100REC42S00V10"),
     ("blcr", 0, 52, "baseline_enhanced", "raysubmit_Q35H100RECB52S00V13"),
     ("blcr", 0, 52, "structured_enhanced", "raysubmit_sWRGVKzbmd7ZVAfR"),
-    ("blcr", 0, 62, "baseline_enhanced", "raysubmit_hcJAtyDfBtSUj7ap"),
+    ("blcr", 0, 62, "baseline_enhanced", "raysubmit_Q35H100RECB62S00V15"),
     ("blcr", 0, 62, "structured_enhanced", "raysubmit_6jAxq5K5sYfUW5fk"),
     *(("blcr", 3, seed, method, f"raysubmit_Q35H100S03V5C{arm}{seed}")
-      for seed in (42, 62)
-      for method, arm in (("baseline_enhanced", "B"), ("structured_enhanced", "S"))),
+      for seed, method, arm in (
+          (42, "baseline_enhanced", "B"),
+          (42, "structured_enhanced", "S"),
+          (62, "baseline_enhanced", "B"),
+      )),
     ("uat", 3, 52, "baseline_enhanced", "raysubmit_Q35H100RECB52S03V12"),
     ("uat", 3, 52, "structured_enhanced", "raysubmit_Q35H100REC52S03V11"),
+    ("uat", 3, 62, "structured_enhanced", "raysubmit_Q35H100REC62S03V16"),
     ("petko", 1, 42, "baseline_enhanced", "raysubmit_Qr2tMzcpzqfHLcLY"),
     ("petko", 1, 42, "structured_enhanced", "raysubmit_sfGqnahW7ssmGAuM"),
     ("petko", 1, 52, "baseline_enhanced", "raysubmit_26EVqVWDBw2xezSA"),
@@ -76,6 +80,16 @@ def _campaign_for(cluster: str, shard: int, seed: int, method: str) -> str:
     if (
         cluster == "blcr"
         and shard == 0
+        and seed == 62
+        and method == "baseline_enhanced"
+    ):
+        return (
+            "qwen35-attested-fullid-fc05daec-20260726-v15-"
+            "blcr-h100-gccfix-b62s00"
+        )
+    if (
+        cluster == "blcr"
+        and shard == 0
         and seed == 52
         and method == "baseline_enhanced"
     ):
@@ -96,6 +110,11 @@ def _campaign_for(cluster: str, shard: int, seed: int, method: str) -> str:
         return (
             "qwen35-attested-fullid-fc05daec-20260726-v11-"
             "uat-h100-failed-recovery-s52s03"
+        )
+    if cluster == "uat" and shard == 3 and seed == 62 and method == "structured_enhanced":
+        return (
+            "qwen35-attested-fullid-fc05daec-20260727-v16-"
+            "uat-h100-recovery-s62s03"
         )
     if cluster == "petko":
         return "qwen35-attested-fullid-fc05daec-20260726-v4b-petko-h100"

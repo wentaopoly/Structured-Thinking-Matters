@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Fail-closed collector for the frozen gold seed-52 H100 race candidate.
+"""Superseded H100-only watcher -- deliberately non-authoritative.
 
-While the Ray job is active this performs one fixed localhost HTTP GET only.
-After an exact v4 job reports ``SUCCEEDED`` with exit code zero, it streams a
-tar from the observed v4 worker/package output, applies the existing safe tar
-extractor and gold validator, atomically publishes a distinct canonical
-directory, and emits the independent race-winner certificate. It never stops
-either racer.
+This module used to be able to turn one H100 observation into a winner.  It is
+retained solely as an inert audit surface: it makes no network, scheduler,
+tar, canonicalisation, certificate, pointer, or stop call.  The paired
+seed-52 selector is the only authority and requires shared terminal evidence
+for *both* candidates.
 """
 from __future__ import annotations
 
@@ -15,12 +14,17 @@ import importlib.util
 import io
 import json
 import subprocess
+import sys
 import tarfile
 import time
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts.gold_cpdag_seed52_speculative_race_protocol_20260726 import (
     H100,
@@ -160,6 +164,20 @@ def collect_once(
     canonical: Path = CANONICAL,
     certificate: Path = CERTIFICATE,
 ) -> dict[str, Any]:
+    # This guard is intentionally first and unconditional.  Do not "improve"
+    # it by looking at a cache or a terminal state: that would reintroduce an
+    # H100-only authorization path.
+    return {
+        "schema_version": "legacy-h100-watcher-disabled/v1",
+        "state": "disabled",
+        "canonical": False,
+        "winner_authority": False,
+        "stop_authorized": False,
+        "reason": "superseded_by_gold_seed52_shared_selector_v2",
+    }
+
+    # Historical implementation below is intentionally unreachable and kept
+    # only to preserve the old artifact vocabulary for forensic readers.
     cached, report = _canonical_cache(canonical)
     if cached:
         try:
@@ -242,16 +260,11 @@ def collect_once(
 
 
 def run_once() -> dict[str, Any]:
-    status = {
-        "schema_version": 1,
-        "updated_utc": _utc_now(),
-        "race_id": RACE_ID,
-        "h100_submission_id": H100["submission_id"],
-        "automatic_loser_stop": False,
-        "h100": collect_once(),
-    }
-    _atomic_json(STATUS_PATH, status)
-    return status
+    # No status file is written: legacy status paths are evidence to preserve,
+    # not an authorization/canonicalization channel.
+    return {"schema_version": "legacy-h100-watcher-disabled/v1",
+            "race_id": RACE_ID, "automatic_loser_stop": False,
+            "h100": collect_once()}
 
 
 def main(argv: list[str] | None = None) -> int:

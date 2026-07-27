@@ -1,15 +1,134 @@
 # Gold-CPDAG error-decomposition experiment
 
-Last updated: 2026-07-27 02:02 Europe/Paris.
+Last updated: 2026-07-27 07:11 Europe/Paris.
 
-## Current execution and speculative-race status
+## Current verified snapshot
+
+- The matched full-seed campaign is complete and documented separately:
+  24/24 logical jobs are terminal, collected, and valid.
+- Seed-52 gold decomposition has two independent racers. UAT A100
+  `raysubmit_GoldA100S52V3` and UAT H100
+  `raysubmit_GoldH100SpecS52V4` are both `RUNNING` with no fatal marker.
+  Their Ray states were rechecked at 06:55. A read-only `runner.log` audit at
+  07:11 counted 71/40 batch-start markers and reliable lower bounds of 70/39
+  completed inference batches for A100/H100, respectively, out of at most 96
+  batches before retries. These are model-batch progress indicators, not
+  completed record counts or outcomes. Neither racer has terminal
+  `results.json` evidence yet, and neither log contains a fatal marker.
+- A 05:30 preterminal audit found that the original H100-only watcher did
+  not symmetrically compare the A100/H100 native Ray terminal times and could
+  therefore self-certify a late H100. That automatic winner path was disabled
+  while both jobs were still `RUNNING`; it produced no canonical H100 output
+  and no winner certificate. The generic A100 collector may still copy and
+  validate a terminal artifact, but no seed-52 race winner may be certified
+  until one shared, strict two-candidate selector compares independently valid
+  terminal candidates. Neither job was stopped or modified.
+  The fail-closed finding and replacement contract are preserved in
+  `GOLD_SEED52_RACE_SELECTION_PRETERMINAL_AUDIT_20260727.md`.
+- The two logical graph-only no-premise shards are being raced without
+  combining duplicate work. Each shard contains exactly 288 tasks
+  (96 triplets). The UAT-source shard-0 A100 remains `RUNNING`; at 07:10 it
+  had a durable `periodic-0192` receipt and at least 208/288 completed raw
+  tasks (72.2%), with no fatal marker. The shard-1 source A100 has now
+  completed naturally, so three of the four frozen candidates are terminal.
+  Both H100 racers have completed all 288 tasks and their 596-file final
+  uploads. Shard 1 H100 reached native Ray `SUCCEEDED`/exit zero at
+  `end_time=1785125144881`. Its exact terminal capture and artifact tar were
+  preserved in the private evidence staging area with SHA-256
+  `d8e3417befa9c7b98298e24cc2545b1aab9ceb4832fdb2c5c900ad5e5aec4593`
+  and
+  `afc58d11619b40096625dc69c1693065e63e1cd4e3900a489c7356d3c7bdeec5`.
+  Shard 0 reached the same terminal state at
+  `end_time=1785127392036`; its terminal/tar hashes are
+  `fbd2017c51768633d8d573aa9bdee400dc4ca86d0afc89b63fa2663dfd201aae`
+  and
+  `6a4dc4d2ac28425e67e3eb6be915027064e7cdbf47e67aef38341d923c3d02c3`.
+  The frozen strict collector did **not** certify either H100 candidate:
+  local validation of both
+  reported `manifest_not_exact_pinned_shard_derivation` and
+  `resolved_local_model_attestation_failure`, so no shard winner exists and
+  the A100 duplicates were not stopped.
+  The shard-1 source A100 subsequently reached `SUCCEEDED`/exit zero at
+  `end_time=1785127762096`; its terminal/tar hashes are
+  `85ec6aa27cc36cdc4e65d2522e0c85115c9d088c939efa14fa47cc61c07b3f7b`
+  and
+  `00cd666fe00c000bdbd7b8b8703f5a2ab224f282ecc62c3504705ec40fc16935`.
+  The unchanged collector reported the same two portability errors and again
+  wrote no winner.
+  A read-only audit independently established for all three terminal
+  candidates that
+  the only manifest differences are the two Ray-package absolute paths and
+  their dependent global-manifest hash; replacing only those paths and
+  recomputing that hash gives whole-manifest equality, and each portable
+  model-attestation check has zero errors. This is therefore a collector
+  portability defect rather than observed task, prompt, model, decoder, or
+  shard drift, but a post-terminal validation-policy amendment must be
+  explicit, symmetric across all four candidates, tested, and recorded
+  before either candidate can be promoted. Details are frozen in
+  `GRAPH_ONLY_TERMINAL_VALIDATION_PORTABILITY_AUDIT_20260727.md`.
+  Only the first independently valid terminal candidate for each logical
+  shard may be used.
+- The seed-62 four-arm Turn-2 factorial is frozen as two disjoint 64-item
+  shards with all four arms for an item on the same H100. Petko shard 1
+  `raysubmit_Seed62T2FactPetko1V2` is `RUNNING`; 42/62 inference batches
+  (168/248 prompts, 67.7%) are definitely complete,
+  with no fatal error. The complete
+  `predicted_graph__with_premise` arm is finished and the
+  `predicted_graph__no_premise` arm is active. BLCR shard 0
+  `raysubmit_Seed62T2FactBLCR0V2` automatically changed from `PENDING` to
+  `RUNNING` after the graph-only shard-1 H100 released. At 06:10 it was
+  executing on that exact H100 (`NVIDIA H100 80GB HBM3`, 73,630 MiB in use):
+  the pinned 27B model was loaded, the frozen source/result hashes and runtime
+  gate were present in the live command. At 07:10, eleven batches were
+  definitely complete. No duplicate task was
+  introduced. Superseded BLCR V1 remains a
+  zero-log stale pending record and is excluded by its supersession audit.
+  The runtime-only BLCR observation required by the prepared strict
+  collection spec is now frozen before terminal log rotation. It records the
+  observed vLLM 0.19.1 V1 engine, eager execution, disabled CUDA graphs and
+  TP=1 without reading answers or metrics; its SHA-256 is
+  `14c4043b709cff7125ea7719aaf3f8c76046bd164e06b5726ec847015dd116f8`.
+- The released BLCR graph-only H100 is now running seed-62 factorial shard 0.
+  The released UAT graph-only H100 is idle. A read-only inventory found no
+  already-frozen, ready-to-submit, nonduplicate GPU experiment: every
+  material lane is complete or already has an H100, while splitting or
+  cloning either factorial shard would change the frozen protocol or restart
+  duplicate work behind an existing racer. It is therefore not occupied
+  merely to inflate the GPU count.
+- Strict per-shard collection specifications, effective-runtime and S3-GET
+  capture templates, and the exact two-shard merge runbook are now prepared.
+  The focused validation suite passes 16/16 tests; the combined seed62,
+  full-seed aggregator, and watcher suite passes 36/36 tests.
+- A separate graph-only race collector pins the four candidate
+  identities, both H100 launch hashes and both validator hashes, requires
+  Ray `SUCCEEDED`/exit zero, safely extracts terminal captures, and selects
+  the first independently valid terminal candidate per logical shard without
+  reading outcome metrics. The independent timestamp/provenance audit has
+  been closed before any terminal winner was certified: strict JSON rejects
+  non-finite constants and duplicate keys, only native Ray epoch-millisecond
+  integer `start_time`/`end_time` are accepted, and the schema-v2 winner
+  certificate binds terminal capture, input tar, artifact tree, validation
+  report, launches, validators, and the H100 amendment. Its focused suite
+  passes 21/21 tests. The combined graph-only, seed62, full-seed and gold-race
+  operational suite passes 81 tests plus 26 parameterized subtests; the sole
+  warning is an intentional duplicate-ZIP negative fixture. A live dry
+  collection before terminal transition reported all four candidates as
+  pending. The first terminal capture is now fail-closed as described above
+  and still certifies no winner. The collector has no submit, stop,
+  credential, or remote-mutation path.
+
+The following execution narrative was last fully refreshed at 02:02 and is
+retained as historical launch/provenance detail; the snapshot above is
+authoritative for current live status.
+
+## Historical execution narrative (last fully refreshed at 02:02)
 
 - UAT seed-52 A100 (`raysubmit_GoldA100S52V3`) remains `RUNNING`; no terminal
   n=128 artifact is yet available, so the collector correctly keeps it
-  non-evidence. A conservative progress-bar audit at 23:32 found 36/96
-  completed model-chat batches (37.5%). The audit counts only complete
-  `Rendering conversations ... 4/4` markers; generic tqdm completion and
-  `Processed prompts` lines can repeat and are excluded. The 96 maximum is
+  non-evidence. A progress-bar audit at 23:32 found 36/96 batch-start render
+  markers. These were originally called completed batches, but
+  `Rendering conversations ... 4/4` occurs before model generation and does
+  not prove batch completion. The 96 maximum is
   128 records / batch size 4 × up to three model phases (Turn 1,
   predicted-graph Turn 2 and gold-graph Turn 2); predicted phases may be
   skipped when graph materialization fails, so this is a model-batch progress
@@ -45,23 +164,21 @@ Last updated: 2026-07-27 02:02 Europe/Paris.
   the newly released worker's missing default C compiler. Both exited before
   any model outcome and retained distinct S3 audit prefixes. v4 fixed both
   environmental issues before its first outcome.
-- A dedicated read-only H100 collector now watches Ray status, safely streams
-  the fixed v4 output only after `SUCCEEDED`/exit zero, applies the existing
-  gold validator, and emits the independent race-winner certificate. It has
-  no stop capability. A loser-stop command can be authorized only after that
-  certificate and a fresh post-validation live loser attestation.
+- A dedicated read-only H100 collector was initially deployed to watch Ray
+  status, stream fixed v4 output after `SUCCEEDED`/exit zero and apply the
+  existing gold validator. The later preterminal audit above supersedes its
+  winner-certificate path: the H100-only selector is disabled and cannot be
+  used to authorize a loser stop.
 - At the last direct race snapshot, both v4 H100 and v3 A100 jobs remained
-  `RUNNING` with zero error markers. The conservative completed-render
-  counters were 3 H100 batches versus 42 A100 batches. The H100 had completed
+  `RUNNING` with zero error markers. The render-start counters were 3 H100
+  batches versus 42 A100 batches. The H100 had completed
   model load/warm-up and entered real inference; these counters are not
   comparable wall-clock percentages because they started at different times
   and may skip different phases.
-- A matched Nextron seed-62 no-premise Turn-2 follow-up is fully prepared but
-  **not launched**. Its exact 128-ID order, 122 predicted-graph prompts, 128
-  gold-graph prompts, source/result hashes, TP=2 scripts and local validator
-  preflight are frozen. The two RTX 6000 Ada GPUs were idle at the last
-  preflight. Remote upload and launch remain outside the current execution
-  authorization, so this package is preparation evidence only.
+- A matched Nextron seed-62 no-premise Turn-2 follow-up was prepared but
+  **not launched**. It has since been superseded by the two-shard H100
+  four-arm factorial described in the current snapshot; the Nextron package
+  remains preparation evidence only.
 
 ## Reviewer concern addressed
 
@@ -261,9 +378,12 @@ validated rather than direct-exit validated.
 - Predicted-graph coverage: 122/128 = 95.31%; gold-graph coverage:
   128/128 = 100%.
 - Predicted graph: 92.97% all-record accuracy, 97.54% parsed-only accuracy,
-  YES precision/recall/F1 = 86.67% / 92.86% / 89.66%.
+  parsed-only YES precision/recall/F1 = 97.50% / 95.12% / 96.30%.
 - Gold graph: 96.88% all-record accuracy, 96.88% parsed-only accuracy,
-  YES precision/recall/F1 = 97.50% / 92.86% / 95.12%.
+  parsed-only YES precision/recall/F1 = 97.50% / 92.86% / 95.12%.
+- The runner's fail-closed predicted-class P/R/F1 treats six missing
+  predicted-graph answers as synthetic classification errors and is not an
+  ordinary parsed-answer metric; it is therefore not used here.
 - All-record gold-minus-predicted accuracy: +3.91 percentage points.
 - Decomposition counts: 23 Turn-1 construction errors, 9 predicted-graph
   Turn-2 errors, 4 gold-graph Turn-2 errors, with one overlapping
@@ -275,7 +395,8 @@ validated rather than direct-exit validated.
 
 ## Automatic result collection and validation
 
-A 60-second read-only collector is active for all three n=128 replications:
+A read-only generic collector is active for the two completed Nextron caches
+and the running A100 seed-52 candidate:
 
 - collector: `scripts/watch_gold_cpdag_runs_20260726.py`
 - focused tests: `tests/test_watch_gold_cpdag_runs_20260726.py` (16 tests)
@@ -310,8 +431,9 @@ model revision, summary bookkeeping, complete answers, and
 `outcome_evidence=true`; an invalid candidate cannot overwrite a valid
 canonical result.
 
-The H100 race uses a separate collector because its job ID, worker, hardware
-declaration and exit attestation differ from the A100 source:
+The original H100-only collector is retained for audit because its job ID,
+worker, hardware declaration and exit attestation differ from the A100
+source:
 
 - collector: `scripts/watch_gold_cpdag_h100_race_20260727.py`;
 - focused tests: `tests/test_watch_gold_cpdag_h100_race_20260727.py`;
@@ -320,8 +442,62 @@ declaration and exit attestation differ from the A100 source:
 - winner certificate:
   `collected/uat_h100_seed52_v4_winner_validation.json`.
 
-The H100 collector has no Ray mutation path. While the job is active it uses
-one fixed localhost GET. Only after exact v4 metadata, `SUCCEEDED`, and exit
-code zero may it read the fixed output tree, reject unsafe archive members,
-run the independent gold validator, atomically publish the candidate and
-emit a certificate. It never stops either racer.
+The H100 collector has no Ray mutation path, but its winner path is
+**disabled**. The preterminal audit established that it never observes the
+A100 terminal record and therefore cannot enforce first-valid-terminal
+ordering; the A100 also lacks a symmetric race-certificate path. No
+`uat_h100_seed52_v4_winner_validation.json` exists. A replacement must bind
+strict raw Ray terminal captures for both exact submission IDs, independently
+validate both artifact trees, and select only by native terminal time before
+any loser-stop authorization can be considered.
+
+## Shared Gold selector and live progress at 2026-07-27 08:08 CEST
+
+The required symmetric replacement is implemented and active:
+
+- immutable evidence core:
+  `scripts/rebuttal_terminal_evidence_20260727.py`;
+- exact terminal observer:
+  `scripts/capture_rebuttal_ray_terminal_20260727.py`;
+- read-only remote-tree proof and tar admission:
+  `scripts/admit_rebuttal_kubectl_tar_20260727.py`;
+- closed two-candidate selector:
+  `scripts/collect_gold_cpdag_seed52_race_20260727.py`;
+- offline operational finalizer:
+  `scripts/finalize_gold_cpdag_seed52_20260727.py`.
+
+The finalizer requires terminal and tar admissions for both
+`raysubmit_GoldA100S52V3` and `raysubmit_GoldH100SpecS52V4`. It validates both
+complete artifact trees with the common n=128 validator before selecting
+`min(end_time_ms, submission_id)`. It cannot inspect outcome metrics to select
+a candidate, and automatic loser stopping is disabled.
+
+The exact worker logs show approximately 76/96 completed inference batches
+for the A100 candidate and 53/96 for the H100 candidate. Both exact Ray jobs
+remain `RUNNING`, with no observed terminal error or OOM. Their recent rates
+put both candidates roughly three to four hours from completion; terminal
+capture, tar proof and validation are expected to add less than one hour.
+
+The shared evidence, selector and finalizer paths pass their focused and
+combined tests. The legacy asymmetric watcher and its loser-stop authorizer
+now return an unconditional disabled result and have no Ray mutation path.
+
+## 2026-07-27 08:52 CEST terminal update
+
+Petko factorial shard 1, `raysubmit_Seed62T2FactPetko1V2`, reached native Ray
+`SUCCEEDED` with driver exit zero at `end_time_ms=1785134945331`. The shared
+evidence path admitted its exact terminal capture and six-file tar. The
+independent worker-side GET of the fixed
+`s3_receipts/final.json` object also passed byte-for-byte consistency. Its
+strict shard validator reports `shard_valid=true` and no validation errors.
+The metadata-contract whitespace-only collector defect discovered before
+artifact extraction is documented and symmetrically corrected in
+`SEED62_FINALIZER_METADATA_SERIALIZATION_AMENDMENT_20260727.md`. The
+seed-62 exact merge remains closed while BLCR shard 0 is running at about
+31/64 inference batches.
+
+The two Gold seed-52 racers remain `RUNNING`, at approximately A100 78/96 and
+H100 58/96 inference batches. Graph-only shard-0 A100 also remains `RUNNING`
+at 240/288 raw tasks; a direct GPU check found an active process with about
+65 GiB allocated, so the temporary flat progress counter is not treated as a
+failure.

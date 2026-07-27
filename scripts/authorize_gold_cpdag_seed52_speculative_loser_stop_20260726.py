@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Create (but never execute) one explicit loser-stop command for the seed-52 race.
+"""Superseded loser-stop authorizer retained as an inert audit surface.
 
-There is intentionally no subprocess, HTTP, Ray, or Kubernetes call here.
-The output command must be reviewed and executed separately by an authorized
-operator.  This prevents a collector, submitter, or validator from silently
-terminating a still-running racer.
+The old one-sided certificate format is no longer authoritative.  Every
+invocation fails closed and emits no command; the paired shared selector never
+automatically stops either completed racer.
 """
 from __future__ import annotations
 
@@ -25,6 +24,27 @@ def atomic_json(path: Path, value: dict[str, Any]) -> None:
 
 
 def authorize(certificate: dict[str, Any], live: dict[str, Any], loser_role: str) -> dict[str, Any]:
+    # Unconditional and first: no legacy certificate or live attestation can
+    # recreate a stop path after the paired shared selector was introduced.
+    return {
+        "schema_version": "legacy-gold-stop-authorizer-disabled/v1",
+        "kind": "gold_cpdag_seed52_speculative_manual_loser_stop_authorization",
+        "race_id": RACE_ID,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "offline_only": True,
+        "executed": False,
+        "authorization_errors": ["superseded_by_gold_seed52_shared_selector_v2"],
+        "authorized": False,
+        "winner": None,
+        "loser": contract_for(loser_role),
+        "winner_validation_sha256": None,
+        "loser_live_attestation": None,
+        "manual_command_argv": None,
+        "operator_instruction": "Disabled: do not stop either paired racer through the legacy path.",
+    }
+
+    # Historical implementation below is intentionally unreachable and kept
+    # only for forensic comparison with already-persisted legacy artifacts.
     errors: list[str] = []
     expected_loser = contract_for(loser_role)
     winner = certificate.get("winner")
